@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -22,6 +22,8 @@ import {
   Navigation,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { signOutAction } from "@/lib/actions/auth";
+import { useRouter } from "next/navigation";
 
 const NAV_SECTIONS = [
   {
@@ -61,14 +63,38 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [admin, setAdmin] = useState({
+    name: "Loading...",
+    email: "",
+    role: "Admin",
+  });
 
-  // Mock admin data
-  const admin = {
-    name: "Sarah Admin",
-    email: "sarah@swiftbite.com",
-    role: "Super Admin",
+  // Fetch admin data
+  useEffect(() => {
+    async function fetchAdmin() {
+      try {
+        const response = await fetch("/api/auth/user");
+        if (response.ok) {
+          const data = await response.json();
+          setAdmin({
+            name: data.user?.name || data.user?.phone || "Admin",
+            email: data.user?.email || "",
+            role: data.user?.role === "admin" ? "Super Admin" : "Admin",
+          });
+        }
+      } catch (error) {
+        // Not authenticated, will be redirected by middleware
+      }
+    }
+    fetchAdmin();
+  }, []);
+
+  const handleSignOut = async () => {
+    await signOutAction();
+    router.refresh();
   };
 
   return (
@@ -195,7 +221,12 @@ export default function AdminLayout({
                   className="flex items-center gap-2 p-2 hover:bg-secondary rounded-lg"
                 >
                   <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-medium text-sm">
-                    SA
+                    {admin.name
+                      .split(" ")
+                      .map((n) => n[0])
+                      .join("")
+                      .toUpperCase()
+                      .slice(0, 2) || "A"}
                   </div>
                   <div className="hidden md:block text-left">
                     <p className="text-sm font-medium">{admin.name}</p>
@@ -216,7 +247,10 @@ export default function AdminLayout({
                         <p className="text-sm text-muted-foreground">{admin.email}</p>
                       </div>
                       <div className="p-2">
-                        <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-secondary rounded-lg">
+                        <button
+                          onClick={handleSignOut}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-secondary rounded-lg"
+                        >
                           <LogOut className="w-4 h-4" />
                           Sign Out
                         </button>

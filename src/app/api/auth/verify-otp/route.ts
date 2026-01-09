@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAnonClient, createServerClient } from "@/lib/supabase/server";
+import { createAnonClient, createServiceRoleClient } from "@/lib/supabase/server";
 
 // POST /api/auth/verify-otp - Verify OTP and sign in
 export async function POST(request: NextRequest) {
   try {
     const supabase = createAnonClient();
-    const serverSupabase = createServerClient();
+    const serverSupabase = createServiceRoleClient();
     const body = await request.json();
 
     const { phone, otp } = body;
@@ -17,8 +17,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Format phone number
-    const formattedPhone = phone.startsWith("+") ? phone : `+1${phone}`;
+    // Format phone number (ensure it has country code)
+    // Support both +1 (US) and +91 (India) formats
+    const formattedPhone = phone.startsWith("+") ? phone : `+91${phone}`;
 
     const { data, error } = await supabase.auth.verifyOtp({
       phone: formattedPhone,

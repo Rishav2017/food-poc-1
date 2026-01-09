@@ -6,6 +6,7 @@ import { Phone, ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { sendOtpAction, signInWithGoogleAction } from "@/lib/actions/auth";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,6 +45,18 @@ export default function LoginPage() {
 
   const isValidPhone = getDigitsOnly(phoneNumber).length === 10;
 
+  const handleGoogleSignIn = async () => {
+    setIsLoading(true);
+    setError("");
+    try {
+      await signInWithGoogleAction();
+      // Redirect will happen automatically via OAuth callback
+    } catch (err: any) {
+      setError(err.message || "Failed to sign in with Google");
+      setIsLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -55,14 +68,22 @@ export default function LoginPage() {
     setIsLoading(true);
     setError("");
 
-    // Simulate sending OTP
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      const phoneDigits = getDigitsOnly(phoneNumber);
+      const result = await sendOtpAction(`+91${phoneDigits}`);
 
-    // Store phone number for verification page
-    sessionStorage.setItem("verifyPhone", getDigitsOnly(phoneNumber));
-
-    // Navigate to verification page
-    router.push("/verify");
+      if (result.success) {
+        // Store phone number for verification page
+        sessionStorage.setItem("verifyPhone", phoneDigits);
+        router.push("/verify");
+      } else {
+        setError(result.error || "Failed to send verification code");
+        setIsLoading(false);
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to send verification code. Please try again.");
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -142,7 +163,9 @@ export default function LoginPage() {
         <div className="space-y-3">
           <button
             type="button"
-            className="w-full h-12 px-4 rounded-xl border border-border bg-card hover:bg-secondary transition-colors flex items-center justify-center gap-3 font-medium"
+            onClick={handleGoogleSignIn}
+            disabled={isLoading}
+            className="w-full h-12 px-4 rounded-xl border border-border bg-card hover:bg-secondary transition-colors flex items-center justify-center gap-3 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24">
               <path
@@ -176,11 +199,6 @@ export default function LoginPage() {
           </button>
         </div>
       </div>
-
-      {/* Demo Note */}
-      <p className="text-center text-sm text-muted-foreground mt-6">
-        Demo mode: Any phone number works. Use code <span className="font-mono font-medium">123456</span>
-      </p>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CategoryFilter } from "@/components/customer/CategoryFilter";
 import { RestaurantCard, RestaurantCardSkeleton } from "@/components/customer/RestaurantCard";
+import { UserMenu } from "@/components/auth/UserMenu";
 import type { CuisineType } from "@/lib/constants";
 import { useRestaurants } from "@/lib/hooks/useApi";
 import Link from "next/link";
@@ -74,11 +75,7 @@ export default function Home() {
             </button>
 
             {/* Auth Button */}
-            <Link href="/login">
-              <Button variant="outline" size="sm">
-                Sign In
-              </Button>
-            </Link>
+            <UserMenu />
           </div>
         </div>
       </header>

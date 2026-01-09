@@ -4,7 +4,19 @@ import { createServerClient } from "@/lib/supabase/server";
 // GET /api/restaurants - Get all restaurants or filter by query
 export async function GET(request: NextRequest) {
   try {
-    const supabase = createServerClient();
+    let supabase;
+    try {
+      supabase = createServerClient();
+    } catch (error: any) {
+      console.error("Failed to create Supabase client:", error.message);
+      return NextResponse.json(
+        { 
+          error: "Server configuration error", 
+          details: process.env.NODE_ENV === "development" ? error.message : undefined 
+        },
+        { status: 500 }
+      );
+    }
     const { searchParams } = new URL(request.url);
 
     const featured = searchParams.get("featured");

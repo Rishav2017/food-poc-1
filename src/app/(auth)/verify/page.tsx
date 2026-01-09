@@ -6,9 +6,9 @@ import Link from "next/link";
 import { ArrowLeft, Loader2, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { verifyOtpAction, sendOtpAction } from "@/lib/actions/auth";
 
 const OTP_LENGTH = 6;
-const DEMO_OTP = "123456";
 
 export default function VerifyPage() {
   const router = useRouter();
@@ -25,7 +25,7 @@ export default function VerifyPage() {
     const phone = sessionStorage.getItem("verifyPhone");
     if (phone) {
       // Format for display
-      setPhoneNumber(`+1 (${phone.slice(0, 3)}) ${phone.slice(3, 6)}-${phone.slice(6)}`);
+      setPhoneNumber(`+91 ${phone.slice(0, 5)} ${phone.slice(5)}`);
     } else {
       // No phone stored, redirect to login
       router.push("/login");
@@ -110,10 +110,19 @@ export default function VerifyPage() {
     setIsLoading(true);
     setError("");
 
-    // Simulate verification
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      const phoneDigits = sessionStorage.getItem("verifyPhone");
+      if (!phoneDigits) {
+        router.push("/login");
+        return;
+      }
 
-    if (code === DEMO_OTP) {
+      const result = await verifyOtpAction(`+91${phoneDigits}`, code);
+
+      if (!result.success) {
+        throw new Error(result.error || "Invalid verification code");
+      }
+
       setIsSuccess(true);
       // Clear session storage
       sessionStorage.removeItem("verifyPhone");
@@ -122,25 +131,40 @@ export default function VerifyPage() {
       setTimeout(() => {
         router.push("/");
       }, 1500);
-    } else {
-      setError("Invalid verification code. Please try again.");
+    } catch (err: any) {
+      setError(err.message || "Invalid verification code. Please try again.");
       setOtp(new Array(OTP_LENGTH).fill(""));
       inputRefs.current[0]?.focus();
+      setIsLoading(false);
     }
-
-    setIsLoading(false);
   };
 
   const handleResend = async () => {
     if (resendTimer > 0) return;
 
-    setResendTimer(30);
-    setOtp(new Array(OTP_LENGTH).fill(""));
-    setError("");
-    inputRefs.current[0]?.focus();
+    const phone = sessionStorage.getItem("verifyPhone");
+    if (!phone) {
+      router.push("/login");
+      return;
+    }
 
-    // Simulate resending code
-    // In real app, call API here
+    setIsLoading(true);
+    setError("");
+
+    try {
+      const result = await sendOtpAction(`+91${phone}`);
+      if (result.success) {
+        setResendTimer(30);
+        setOtp(new Array(OTP_LENGTH).fill(""));
+        inputRefs.current[0]?.focus();
+      } else {
+        setError(result.error || "Failed to resend code");
+      }
+    } catch (err: any) {
+      setError(err.message || "An error occurred");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   if (isSuccess) {
@@ -253,10 +277,6 @@ export default function VerifyPage() {
         </Button>
       </div>
 
-      {/* Demo Note */}
-      <p className="text-center text-sm text-muted-foreground mt-6">
-        Demo mode: Enter <span className="font-mono font-medium">123456</span> to continue
-      </p>
     </div>
   );
 }

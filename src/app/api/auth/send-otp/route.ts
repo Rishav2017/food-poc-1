@@ -17,7 +17,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Format phone number (ensure it has country code)
-    const formattedPhone = phone.startsWith("+") ? phone : `+1${phone}`;
+    // Support both +1 (US) and +91 (India) formats
+    const formattedPhone = phone.startsWith("+") ? phone : `+91${phone}`;
 
     const { data, error } = await supabase.auth.signInWithOtp({
       phone: formattedPhone,
