@@ -4,7 +4,7 @@ import { createServerClient } from "@/lib/supabase/server";
 // GET /api/drivers - Get drivers with filters
 export async function GET(request: NextRequest) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const { searchParams } = new URL(request.url);
 
     const status = searchParams.get("status"); // 'verified', 'pending', 'all'

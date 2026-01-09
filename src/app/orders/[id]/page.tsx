@@ -22,61 +22,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn, formatPrice } from "@/lib/utils";
 
-// Mock order data - in real app, fetch from API
-const MOCK_ORDER = {
-  id: "ORD-7814",
-  status: "in_progress",
-  currentStep: 2, // 0: confirmed, 1: preparing, 2: on the way, 3: delivered
-  restaurant: {
-    name: "Pizza Heaven",
-    image: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400",
-    phone: "+1 (555) 123-4567",
-    address: "456 Restaurant Row, Food District",
-  },
-  driver: {
-    name: "Michael D.",
-    image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200",
-    phone: "+1 (555) 987-6543",
-    rating: 4.9,
-    deliveries: 1247,
-    vehicleType: "Car",
-    licensePlate: "ABC 1234",
-  },
-  items: [
-    {
-      name: "Margherita Pizza",
-      quantity: 1,
-      price: 16.99,
-      modifiers: ["Large", "Extra Cheese"],
-    },
-    {
-      name: "Garlic Knots",
-      quantity: 1,
-      price: 5.99,
-      modifiers: [],
-    },
-  ],
-  subtotal: 22.98,
-  deliveryFee: 2.99,
-  serviceFee: 0.99,
-  tax: 2.30,
-  tip: 4.00,
-  total: 33.26,
-  deliveryAddress: {
-    label: "Home",
-    street: "123 Main St, Apt 4B",
-    city: "San Francisco, CA 94102",
-  },
-  specialInstructions: "Please ring the doorbell twice",
-  estimatedDelivery: "25-35 min",
-  placedAt: "2025-01-09T14:00:00",
-  timestamps: {
-    confirmed: "2025-01-09T14:00:30",
-    preparing: "2025-01-09T14:05:00",
-    pickedUp: "2025-01-09T14:25:00",
-    delivered: null,
-  },
-};
+import { OrderMap } from "@/components/shared/OrderMap";
+import { Loader2 } from "lucide-react";
 
 const ORDER_STEPS = [
   { id: 0, label: "Order Confirmed", icon: Check, description: "Restaurant received your order" },
@@ -88,24 +35,42 @@ const ORDER_STEPS = [
 export default function OrderDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const [order, setOrder] = useState(MOCK_ORDER);
+  const [order, setOrder] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showRating, setShowRating] = useState(false);
   const [rating, setRating] = useState(0);
 
-  // Simulate real-time updates
+  // Fetch order data
   useEffect(() => {
-    // In real app, subscribe to Supabase Realtime
-    const interval = setInterval(() => {
-      // Simulate order progress
-      if (order.currentStep < 3) {
-        // For demo, we won't auto-progress
-      }
-    }, 30000);
+    const fetchOrder = async () => {
+      try {
+        const response = await fetch(`/api/orders/${params.id}`);
+        const data = await response.json();
+        
+        if (!response.ok) {
+          throw new Error(data.error || "Failed to load order");
+        }
 
-    return () => clearInterval(interval);
-  }, [order.currentStep]);
+        setOrder(data.order);
+      } catch (err: any) {
+        setError(err.message || "Failed to load order");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (params.id) {
+      fetchOrder();
+      
+      // Poll for updates every 10 seconds
+      const interval = setInterval(fetchOrder, 10000);
+      return () => clearInterval(interval);
+    }
+  }, [params.id]);
 
   const formatTime = (dateString: string) => {
+    if (!dateString) return "";
     return new Date(dateString).toLocaleTimeString("en-US", {
       hour: "numeric",
       minute: "2-digit",
@@ -113,12 +78,58 @@ export default function OrderDetailPage() {
   };
 
   const handleReorder = () => {
-    // In real app, add items to cart and navigate
-    router.push(`/restaurant/${order.restaurant.name.toLowerCase().replace(/\s+/g, "-")}`);
+    if (order?.restaurant?.slug) {
+      router.push(`/restaurant/${order.restaurant.slug}`);
+    }
   };
 
-  const isDelivered = order.currentStep === 3;
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center px-4">
+        <div className="text-center">
+          <p className="text-destructive mb-4">{error || "Order not found"}</p>
+          <Link href="/orders">
+            <Button>Back to Orders</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // Map order status to step
+  const getCurrentStep = () => {
+    switch (order.status) {
+      case "pending":
+        return 0;
+      case "accepted":
+      case "preparing":
+        return 1;
+      case "ready":
+      case "picked_up":
+        return 2;
+      case "delivered":
+        return 3;
+      default:
+        return 0;
+    }
+  };
+
+  const currentStep = getCurrentStep();
+  const isDelivered = order.status === "delivered";
   const isCancelled = order.status === "cancelled";
+  
+  const deliveryAddress = order.delivery_address || {};
+  const restaurantLocation = order.restaurant?.coordinates || null;
+  const deliveryLocation = deliveryAddress.coordinates || null;
+  const driverLocation = order.driver?.location || null;
 
   return (
     <div className="min-h-screen bg-background pb-24">
@@ -136,7 +147,7 @@ export default function OrderDetailPage() {
               <div>
                 <h1 className="font-bold">{order.id}</h1>
                 <p className="text-sm text-muted-foreground">
-                  Placed at {formatTime(order.placedAt)}
+                  {order.placed_at ? `Placed at ${formatTime(order.placed_at)}` : "Order details"}
                 </p>
               </div>
             </div>
@@ -157,7 +168,9 @@ export default function OrderDetailPage() {
               {!isDelivered ? (
                 <>
                   <p className="text-sm text-muted-foreground mb-1">Estimated arrival</p>
-                  <p className="text-3xl font-bold text-primary">{order.estimatedDelivery}</p>
+                  <p className="text-3xl font-bold text-primary">
+                    {order.restaurant?.estimated_delivery_time || "25-35 min"}
+                  </p>
                 </>
               ) : (
                 <>
@@ -166,7 +179,7 @@ export default function OrderDetailPage() {
                   </div>
                   <p className="text-xl font-bold text-green-600">Order Delivered!</p>
                   <p className="text-sm text-muted-foreground">
-                    {order.timestamps.delivered && formatTime(order.timestamps.delivered)}
+                    {order.delivered_at && formatTime(order.delivered_at)}
                   </p>
                 </>
               )}
@@ -174,118 +187,137 @@ export default function OrderDetailPage() {
 
             {/* Progress Steps */}
             <div className="relative">
-              {/* Progress Line */}
-              <div className="absolute left-5 top-5 bottom-5 w-0.5 bg-border" />
-              <div
-                className="absolute left-5 top-5 w-0.5 bg-primary transition-all duration-500"
-                style={{ height: `${(order.currentStep / 3) * 100}%` }}
-              />
+            {/* Progress Line */}
+            <div className="absolute left-5 top-5 bottom-5 w-0.5 bg-border" />
+            <div
+              className="absolute left-5 top-5 w-0.5 bg-primary transition-all duration-500"
+              style={{ height: `${(currentStep / 3) * 100}%` }}
+            />
 
-              {/* Steps */}
-              <div className="space-y-6 relative">
-                {ORDER_STEPS.map((step) => {
-                  const isComplete = order.currentStep >= step.id;
-                  const isCurrent = order.currentStep === step.id;
-                  const StepIcon = step.icon;
+            {/* Steps */}
+            <div className="space-y-6 relative">
+              {ORDER_STEPS.map((step) => {
+                const isComplete = currentStep >= step.id;
+                const isCurrent = currentStep === step.id;
+                const StepIcon = step.icon;
 
-                  return (
-                    <div key={step.id} className="flex items-start gap-4">
-                      <div
+                return (
+                  <div key={step.id} className="flex items-start gap-4">
+                    <div
+                      className={cn(
+                        "w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors z-10",
+                        isComplete
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-secondary text-muted-foreground"
+                      )}
+                    >
+                      <StepIcon className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1 pt-2">
+                      <p
                         className={cn(
-                          "w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors z-10",
-                          isComplete
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-secondary text-muted-foreground"
+                          "font-medium",
+                          isCurrent && "text-primary"
                         )}
                       >
-                        <StepIcon className="w-5 h-5" />
-                      </div>
-                      <div className="flex-1 pt-2">
-                        <p
-                          className={cn(
-                            "font-medium",
-                            isCurrent && "text-primary"
-                          )}
-                        >
-                          {step.label}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          {step.description}
-                        </p>
-                      </div>
-                      {isComplete && step.id < order.currentStep && (
-                        <span className="text-xs text-muted-foreground pt-2">
-                          {step.id === 0 && order.timestamps.confirmed && formatTime(order.timestamps.confirmed)}
-                          {step.id === 1 && order.timestamps.preparing && formatTime(order.timestamps.preparing)}
-                          {step.id === 2 && order.timestamps.pickedUp && formatTime(order.timestamps.pickedUp)}
-                        </span>
-                      )}
+                        {step.label}
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        {step.description}
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
+                    {isComplete && step.id < currentStep && (
+                      <span className="text-xs text-muted-foreground pt-2">
+                        {step.id === 0 && order.placed_at && formatTime(order.placed_at)}
+                        {step.id === 1 && order.accepted_at && formatTime(order.accepted_at)}
+                        {step.id === 2 && order.picked_up_at && formatTime(order.picked_up_at)}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
             </div>
           </div>
         )}
 
+        {/* Map Section */}
+        {(restaurantLocation || deliveryLocation || driverLocation) && (
+          <div className="bg-card rounded-2xl border border-border overflow-hidden">
+            <div className="p-4 border-b border-border">
+              <h3 className="font-semibold">Order Location</h3>
+              <p className="text-sm text-muted-foreground">
+                Track your order on the map
+              </p>
+            </div>
+            <OrderMap
+              restaurantLocation={restaurantLocation}
+              deliveryLocation={deliveryLocation}
+              driverLocation={driverLocation}
+              height="400px"
+            />
+          </div>
+        )}
+
         {/* Driver Card - Show when picked up */}
-        {order.currentStep >= 2 && order.driver && !isDelivered && (
+        {currentStep >= 2 && order.driver && !isDelivered && (
           <div className="bg-card rounded-2xl border border-border p-4">
             <div className="flex items-center gap-4">
-              <div className="relative w-14 h-14 rounded-full overflow-hidden bg-muted">
-                <Image
-                  src={order.driver.image}
-                  alt={order.driver.name}
-                  fill
-                  className="object-cover"
-                />
+              <div className="relative w-14 h-14 rounded-full bg-secondary flex items-center justify-center font-medium text-lg">
+                {order.driver.name
+                  ? order.driver.name
+                      .split(" ")
+                      .map((n: string) => n[0])
+                      .join("")
+                      .toUpperCase()
+                      .slice(0, 2)
+                  : "D"}
               </div>
               <div className="flex-1">
-                <p className="font-semibold">{order.driver.name}</p>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <div className="flex items-center gap-1">
-                    <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                    <span>{order.driver.rating}</span>
-                  </div>
-                  <span>•</span>
-                  <span>{order.driver.deliveries} deliveries</span>
+                <p className="font-semibold">{order.driver.name || "Driver"}</p>
+                {order.driver.phone && (
+                  <p className="text-sm text-muted-foreground">{order.driver.phone}</p>
+                )}
+              </div>
+              {order.driver.phone && (
+                <div className="flex gap-2">
+                  <a
+                    href={`tel:${order.driver.phone}`}
+                    className="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/90 transition-colors"
+                  >
+                    <Phone className="w-5 h-5" />
+                  </a>
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {order.driver.vehicleType} • {order.driver.licensePlate}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center hover:bg-secondary/80 transition-colors">
-                  <MessageCircle className="w-5 h-5" />
-                </button>
-                <button className="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/90 transition-colors">
-                  <Phone className="w-5 h-5" />
-                </button>
-              </div>
+              )}
             </div>
           </div>
         )}
 
         {/* Restaurant Info */}
-        <div className="bg-card rounded-2xl border border-border p-4">
-          <div className="flex items-center gap-4">
-            <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-muted">
-              <Image
-                src={order.restaurant.image}
-                alt={order.restaurant.name}
-                fill
-                className="object-cover"
-              />
+        {order.restaurant && (
+          <div className="bg-card rounded-2xl border border-border p-4">
+            <div className="flex items-center gap-4">
+              <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-muted flex items-center justify-center">
+                {order.restaurant.logo_url ? (
+                  <Image
+                    src={order.restaurant.logo_url}
+                    alt={order.restaurant.name}
+                    fill
+                    className="object-cover"
+                  />
+                ) : (
+                  <span className="text-2xl">🍔</span>
+                )}
+              </div>
+              <div className="flex-1">
+                <p className="font-semibold">{order.restaurant.name}</p>
+                {order.restaurant.address && (
+                  <p className="text-sm text-muted-foreground">{order.restaurant.address}</p>
+                )}
+              </div>
             </div>
-            <div className="flex-1">
-              <p className="font-semibold">{order.restaurant.name}</p>
-              <p className="text-sm text-muted-foreground">{order.restaurant.address}</p>
-            </div>
-            <button className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center hover:bg-secondary/80 transition-colors">
-              <Phone className="w-5 h-5" />
-            </button>
           </div>
-        </div>
+        )}
 
         {/* Delivery Address */}
         <div className="bg-card rounded-2xl border border-border p-4">
@@ -294,12 +326,14 @@ export default function OrderDetailPage() {
               <MapPin className="w-5 h-5 text-primary" />
             </div>
             <div>
-              <p className="font-medium">{order.deliveryAddress.label}</p>
-              <p className="text-sm text-muted-foreground">{order.deliveryAddress.street}</p>
-              <p className="text-sm text-muted-foreground">{order.deliveryAddress.city}</p>
-              {order.specialInstructions && (
+              <p className="font-medium">Delivery Address</p>
+              <p className="text-sm text-muted-foreground">{deliveryAddress.street || "Address"}</p>
+              <p className="text-sm text-muted-foreground">
+                {deliveryAddress.city}, {deliveryAddress.state} {deliveryAddress.zipCode}
+              </p>
+              {order.special_instructions && (
                 <p className="text-sm text-primary mt-2">
-                  Note: {order.specialInstructions}
+                  Note: {order.special_instructions}
                 </p>
               )}
             </div>
@@ -315,46 +349,60 @@ export default function OrderDetailPage() {
             </h2>
           </div>
           <div className="divide-y divide-border">
-            {order.items.map((item, index) => (
-              <div key={index} className="p-4 flex justify-between">
-                <div>
-                  <p className="font-medium">
-                    {item.quantity}x {item.name}
-                  </p>
-                  {item.modifiers.length > 0 && (
-                    <p className="text-sm text-muted-foreground">
-                      {item.modifiers.join(", ")}
+            {order.items && Array.isArray(order.items) ? (
+              order.items.map((item: any, index: number) => (
+                <div key={index} className="p-4 flex justify-between">
+                  <div>
+                    <p className="font-medium">
+                      {item.quantity || 1}x {item.name || "Item"}
                     </p>
-                  )}
+                    {item.options && Object.keys(item.options).length > 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        {Object.values(item.options).join(", ")}
+                      </p>
+                    )}
+                  </div>
+                  <span className="font-medium">
+                    {formatPrice((item.price || 0) * (item.quantity || 1))}
+                  </span>
                 </div>
-                <span className="font-medium">{formatPrice(item.price * item.quantity)}</span>
-              </div>
-            ))}
+              ))
+            ) : (
+              <div className="p-4 text-muted-foreground">No items found</div>
+            )}
           </div>
           <div className="p-4 bg-secondary/30 space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Subtotal</span>
-              <span>{formatPrice(order.subtotal)}</span>
+              <span>{formatPrice(order.subtotal || 0)}</span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Delivery Fee</span>
-              <span>{formatPrice(order.deliveryFee)}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Service Fee</span>
-              <span>{formatPrice(order.serviceFee)}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Tax</span>
-              <span>{formatPrice(order.tax)}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Tip</span>
-              <span>{formatPrice(order.tip)}</span>
-            </div>
+            {order.delivery_fee > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Delivery Fee</span>
+                <span>{formatPrice(order.delivery_fee || 0)}</span>
+              </div>
+            )}
+            {order.service_fee > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Service Fee</span>
+                <span>{formatPrice(order.service_fee || 0)}</span>
+              </div>
+            )}
+            {order.tax > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Tax</span>
+                <span>{formatPrice(order.tax || 0)}</span>
+              </div>
+            )}
+            {order.tip > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Tip</span>
+                <span>{formatPrice(order.tip || 0)}</span>
+              </div>
+            )}
             <div className="flex justify-between font-semibold pt-2 border-t border-border">
               <span>Total</span>
-              <span>{formatPrice(order.total)}</span>
+              <span>{formatPrice(order.total || 0)}</span>
             </div>
           </div>
         </div>

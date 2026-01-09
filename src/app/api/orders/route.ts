@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerClient } from "@/lib/supabase/server";
+import { createServerClient, createServiceRoleClient } from "@/lib/supabase/server";
 
 // GET /api/orders - Get orders for a user
 export async function GET(request: NextRequest) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const { searchParams } = new URL(request.url);
 
     const customerId = searchParams.get("customer_id");
@@ -64,11 +64,20 @@ export async function GET(request: NextRequest) {
 // POST /api/orders - Create a new order
 export async function POST(request: NextRequest) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const body = await request.json();
 
+    // Get authenticated user
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
     const {
-      customer_id,
       restaurant_id,
       items,
       subtotal,
@@ -82,17 +91,20 @@ export async function POST(request: NextRequest) {
     } = body;
 
     // Validate required fields
-    if (!customer_id || !restaurant_id || !items || !delivery_address) {
+    if (!restaurant_id || !items || !delivery_address) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 }
       );
     }
 
-    const { data, error } = await supabase
+    // Use service role client to bypass RLS (user is already authenticated above)
+    const serviceClient = createServiceRoleClient();
+
+    const { data, error } = await serviceClient
       .from("orders")
       .insert({
-        customer_id,
+        customer_id: user.id, // Use authenticated user's ID
         restaurant_id,
         items,
         subtotal,

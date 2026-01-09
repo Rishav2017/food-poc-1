@@ -10,7 +10,7 @@ interface UserProfile {
   role: UserRole;
 }
 
-interface UserAddress {
+export interface Address {
   id: string;
   label: AddressLabel;
   street: string;
@@ -21,10 +21,14 @@ interface UserAddress {
   isDefault: boolean;
 }
 
+// Alias for internal use
+type UserAddress = Address;
+
 interface UserState {
   profile: UserProfile | null;
   addresses: UserAddress[];
   selectedAddressId: string | null;
+  currentAddress: UserAddress | null; // For temporary/quick selection
   isAuthenticated: boolean;
   isLoading: boolean;
 }
@@ -33,6 +37,7 @@ const initialState: UserState = {
   profile: null,
   addresses: [],
   selectedAddressId: null,
+  currentAddress: null,
   isAuthenticated: false,
   isLoading: true,
 };
@@ -118,6 +123,19 @@ const userSlice = createSlice({
     selectAddress: (state, action: PayloadAction<string>) => {
       if (state.addresses.some((a) => a.id === action.payload)) {
         state.selectedAddressId = action.payload;
+        // Also set as current address
+        state.currentAddress = state.addresses.find((a) => a.id === action.payload) || null;
+      }
+    },
+
+    setCurrentAddress: (state, action: PayloadAction<UserAddress | null>) => {
+      state.currentAddress = action.payload;
+      // If this address is in saved addresses, select it
+      if (action.payload) {
+        const savedAddress = state.addresses.find((a) => a.id === action.payload!.id);
+        if (savedAddress) {
+          state.selectedAddressId = savedAddress.id;
+        }
       }
     },
 
@@ -136,6 +154,7 @@ export const {
   updateAddress,
   removeAddress,
   selectAddress,
+  setCurrentAddress,
   setLoading,
 } = userSlice.actions;
 
@@ -146,7 +165,9 @@ export const selectIsLoading = (state: { user: UserState }) => state.user.isLoad
 export const selectUserAddresses = (state: { user: UserState }) => state.user.addresses;
 export const selectSelectedAddressId = (state: { user: UserState }) => state.user.selectedAddressId;
 export const selectCurrentAddress = (state: { user: UserState }) =>
-  state.user.addresses.find((a) => a.id === state.user.selectedAddressId) || null;
+  state.user.currentAddress ||
+  state.user.addresses.find((a) => a.id === state.user.selectedAddressId) ||
+  null;
 export const selectUserRole = (state: { user: UserState }) => state.user.profile?.role || null;
 
 export default userSlice.reducer;

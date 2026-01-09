@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -23,8 +23,15 @@ import {
   selectCartItemCount,
   clearCart,
 } from "@/lib/store/cartSlice";
-import { selectCurrentAddress, selectUserAddresses } from "@/lib/store/userSlice";
+import {
+  selectCurrentAddress,
+  selectUserAddresses,
+  setCurrentAddress,
+  addAddress,
+  Address,
+} from "@/lib/store/userSlice";
 import { DELIVERY_FEE_CONFIG } from "@/lib/constants";
+import { AddressModal } from "@/components/shared/AddressModal";
 
 const TIP_OPTIONS = [
   { label: "No tip", value: 0 },
@@ -33,6 +40,13 @@ const TIP_OPTIONS = [
   { label: "$6", value: 6 },
   { label: "Custom", value: -1 },
 ];
+
+// Helper to validate UUID format
+function isValidUUID(id: string | null): boolean {
+  if (!id) return false;
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return uuidRegex.test(id);
+}
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -45,6 +59,15 @@ export default function CheckoutPage() {
   const currentAddress = useAppSelector(selectCurrentAddress);
   const addresses = useAppSelector(selectUserAddresses);
 
+  // Redirect to cart if restaurant ID is invalid (non-UUID)
+  useEffect(() => {
+    if (cartRestaurant.id && !isValidUUID(cartRestaurant.id)) {
+      console.warn("Invalid restaurant ID in cart, redirecting...");
+      dispatch(clearCart());
+      router.push("/cart");
+    }
+  }, [cartRestaurant.id, dispatch, router]);
+
   const [selectedTip, setSelectedTip] = useState(2);
   const [customTip, setCustomTip] = useState("");
   const [isCustomTip, setIsCustomTip] = useState(false);
@@ -52,12 +75,32 @@ export default function CheckoutPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [showAddressModal, setShowAddressModal] = useState(false);
 
-  // Mock address for demo
+  // Delivery address (from store or default)
   const deliveryAddress = currentAddress || {
+    id: "default",
+    label: "other" as const,
     street: "123 Main Street, Apt 4B",
     city: "New York",
     state: "NY",
     zipCode: "10001",
+    coordinates: { lat: 40.7128, lng: -74.006 },
+    isDefault: false,
+  };
+
+  // Handle address selection
+  const handleSelectAddress = (address: Address) => {
+    dispatch(setCurrentAddress(address));
+    setShowAddressModal(false);
+  };
+
+  // Handle adding new address
+  const handleAddAddress = async (newAddress: Omit<Address, "id">) => {
+    const addressWithId: Address = {
+      ...newAddress,
+      id: "addr-" + Date.now(),
+    };
+    dispatch(addAddress(addressWithId));
+    dispatch(setCurrentAddress(addressWithId));
   };
 
   // Calculate fees
@@ -68,14 +111,78 @@ export default function CheckoutPage() {
   const total = subtotal + deliveryFee + tip + tax;
 
   const handlePlaceOrder = async () => {
+    if (!cartRestaurant.id) {
+      alert("Please select a restaurant");
+      return;
+    }
+
     setIsProcessing(true);
 
-    // Simulate payment processing
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    try {
+      // Get current user
+      const userResponse = await fetch("/api/auth/user");
+      const userData = await userResponse.json();
+      
+      if (!userData.user?.id) {
+        router.push("/login");
+        return;
+      }
 
-    // Clear cart and redirect to confirmation
-    dispatch(clearCart());
-    router.push("/order-confirmation");
+      // Prepare order items
+      const orderItems = cartItems.map((item) => ({
+        menu_item_id: item.menuItemId,
+        name: item.name,
+        quantity: item.quantity,
+        price: item.price,
+        options: item.modifiers || {},
+      }));
+
+      // Calculate fees
+      const deliveryFee = DELIVERY_FEE_CONFIG.BASE_FEE + (3 * DELIVERY_FEE_CONFIG.PER_KM_RATE);
+      const tip = isCustomTip ? parseFloat(customTip) || 0 : selectedTip;
+      const taxRate = 0.08;
+      const tax = subtotal * taxRate;
+      const total = subtotal + deliveryFee + tip + tax;
+
+      // Create order
+      const orderResponse = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer_id: userData.user.id,
+          restaurant_id: cartRestaurant.id,
+          items: orderItems,
+          subtotal,
+          delivery_fee: deliveryFee,
+          service_fee: 0,
+          tax,
+          tip,
+          total,
+          delivery_address: {
+            street: currentAddress?.street || deliveryAddress.street,
+            city: currentAddress?.city || deliveryAddress.city,
+            state: currentAddress?.state || deliveryAddress.state,
+            zipCode: currentAddress?.zipCode || deliveryAddress.zipCode,
+            coordinates: currentAddress?.coordinates || deliveryAddress.coordinates,
+          },
+          special_instructions: "",
+        }),
+      });
+
+      const orderData = await orderResponse.json();
+
+      if (!orderResponse.ok) {
+        throw new Error(orderData.error || "Failed to create order");
+      }
+
+      // Clear cart and redirect to confirmation
+      dispatch(clearCart());
+      router.push(`/order-confirmation?orderId=${orderData.order.id}`);
+    } catch (error: any) {
+      console.error("Order creation error:", error);
+      alert(error.message || "Failed to place order. Please try again.");
+      setIsProcessing(false);
+    }
   };
 
   if (itemCount === 0) {
@@ -321,6 +428,16 @@ export default function CheckoutPage() {
           </p>
         </div>
       </div>
+
+      {/* Address Selection Modal */}
+      <AddressModal
+        isOpen={showAddressModal}
+        onClose={() => setShowAddressModal(false)}
+        savedAddresses={addresses}
+        selectedAddressId={currentAddress?.id}
+        onSelectAddress={handleSelectAddress}
+        onAddAddress={handleAddAddress}
+      />
     </div>
   );
 }

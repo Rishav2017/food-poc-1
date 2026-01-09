@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn, formatPrice } from "@/lib/utils";
-import { useAdminStats, useOrders } from "@/lib/hooks/useApi";
+import { useAdminStats, useOrders, useActivity } from "@/lib/hooks/useApi";
 
 type TimeRange = "today" | "week" | "month" | "year";
 
@@ -33,77 +33,61 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; icon: React.Comp
   cancelled: { bg: "bg-red-100", text: "text-red-700", icon: XCircle },
 };
 
-// Mock activity for now (would need a separate API endpoint)
-const MOCK_ACTIVITY = [
-  {
-    id: "1",
-    type: "restaurant_approved",
-    message: "Thai Garden was approved",
-    time: "10 min ago",
-  },
-  {
-    id: "2",
-    type: "dispute_resolved",
-    message: "Dispute #1234 was resolved with refund",
-    time: "25 min ago",
-  },
-  {
-    id: "3",
-    type: "driver_verified",
-    message: "Driver James K. was verified",
-    time: "1 hour ago",
-  },
-  {
-    id: "4",
-    type: "promo_created",
-    message: "Promo code SAVE20 was created",
-    time: "2 hours ago",
-  },
-  {
-    id: "5",
-    type: "user_banned",
-    message: "User flagged for fraud was banned",
-    time: "3 hours ago",
-  },
-];
-
 export default function AdminDashboardPage() {
   const [timeRange, setTimeRange] = useState<TimeRange>("month");
 
-  // Fetch stats from API
-  const { stats, loading: statsLoading, error: statsError } = useAdminStats();
+  // Fetch stats from API with time range
+  const { stats, loading: statsLoading, error: statsError } = useAdminStats(timeRange);
 
   // Fetch recent orders
   const { orders: recentOrders, loading: ordersLoading } = useOrders({ limit: 5 });
 
-  // Use API stats or fallback to defaults
+  // Fetch recent activity
+  const { activities, loading: activityLoading } = useActivity(5);
+
+  // Use API stats with real change percentages
+  const getPeriodLabel = () => {
+    switch (timeRange) {
+      case "today":
+        return "vs yesterday";
+      case "week":
+        return "vs last week";
+      case "month":
+        return "vs last month";
+      case "year":
+        return "vs last year";
+      default:
+        return "vs last month";
+    }
+  };
+
   const displayStats = {
     revenue: {
       value: stats?.totalRevenue || 0,
-      change: 12.5, // Would need historical data for actual change
-      period: "vs last month",
+      change: stats?.revenueChange || 0,
+      period: getPeriodLabel(),
     },
     orders: {
       value: stats?.totalOrders || 0,
-      change: 8.2,
-      period: "vs last month",
+      change: stats?.ordersChange || 0,
+      period: getPeriodLabel(),
     },
     users: {
       value: stats?.totalUsers || 0,
-      change: 15.3,
-      period: "vs last month",
+      change: 0, // User count doesn't have period comparison yet
+      period: "total",
     },
     restaurants: {
       value: stats?.totalRestaurants || 0,
-      change: 5.1,
-      period: "vs last month",
+      change: 0, // Restaurant count doesn't have period comparison yet
+      period: "total",
     },
   };
 
   const pending = {
     restaurants: stats?.pendingRestaurants || 0,
     drivers: stats?.pendingDrivers || 0,
-    disputes: 0, // Would need disputes count from API
+    disputes: stats?.openDisputes || 0,
   };
 
   return (
@@ -229,7 +213,9 @@ export default function AdminDashboardPage() {
               </div>
             </div>
             <p className="text-2xl font-bold">{formatPrice(displayStats.revenue.value)}</p>
-            <p className="text-sm text-muted-foreground">Revenue {displayStats.revenue.period}</p>
+            <p className="text-sm text-muted-foreground">
+              Revenue {displayStats.revenue.period !== "total" ? displayStats.revenue.period : ""}
+            </p>
           </div>
 
           {/* Orders */}
@@ -253,7 +239,9 @@ export default function AdminDashboardPage() {
               </div>
             </div>
             <p className="text-2xl font-bold">{displayStats.orders.value.toLocaleString()}</p>
-            <p className="text-sm text-muted-foreground">Orders {displayStats.orders.period}</p>
+            <p className="text-sm text-muted-foreground">
+              Orders {displayStats.orders.period !== "total" ? displayStats.orders.period : ""}
+            </p>
           </div>
 
           {/* Users */}
@@ -262,22 +250,9 @@ export default function AdminDashboardPage() {
               <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center">
                 <Users className="w-5 h-5 text-purple-600" />
               </div>
-              <div
-                className={cn(
-                  "flex items-center gap-1 text-sm font-medium",
-                  displayStats.users.change >= 0 ? "text-green-600" : "text-red-600"
-                )}
-              >
-                {displayStats.users.change >= 0 ? (
-                  <TrendingUp className="w-4 h-4" />
-                ) : (
-                  <TrendingDown className="w-4 h-4" />
-                )}
-                {Math.abs(displayStats.users.change)}%
-              </div>
             </div>
             <p className="text-2xl font-bold">{displayStats.users.value.toLocaleString()}</p>
-            <p className="text-sm text-muted-foreground">Users {displayStats.users.period}</p>
+            <p className="text-sm text-muted-foreground">Total Users</p>
           </div>
 
           {/* Restaurants */}
@@ -286,24 +261,9 @@ export default function AdminDashboardPage() {
               <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center">
                 <Store className="w-5 h-5 text-orange-600" />
               </div>
-              <div
-                className={cn(
-                  "flex items-center gap-1 text-sm font-medium",
-                  displayStats.restaurants.change >= 0 ? "text-green-600" : "text-red-600"
-                )}
-              >
-                {displayStats.restaurants.change >= 0 ? (
-                  <TrendingUp className="w-4 h-4" />
-                ) : (
-                  <TrendingDown className="w-4 h-4" />
-                )}
-                {Math.abs(displayStats.restaurants.change)}%
-              </div>
             </div>
             <p className="text-2xl font-bold">{displayStats.restaurants.value}</p>
-            <p className="text-sm text-muted-foreground">
-              Restaurants {displayStats.restaurants.period}
-            </p>
+            <p className="text-sm text-muted-foreground">Total Restaurants</p>
           </div>
         </div>
       )}
@@ -383,17 +343,27 @@ export default function AdminDashboardPage() {
           <div className="p-4 border-b border-border">
             <h2 className="font-semibold">Recent Activity</h2>
           </div>
-          <div className="p-4 space-y-4">
-            {MOCK_ACTIVITY.map((activity) => (
-              <div key={activity.id} className="flex items-start gap-3">
-                <div className="w-2 h-2 rounded-full bg-primary mt-2 shrink-0" />
-                <div>
-                  <p className="text-sm">{activity.message}</p>
-                  <p className="text-xs text-muted-foreground">{activity.time}</p>
+          {activityLoading ? (
+            <div className="p-8 flex items-center justify-center">
+              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : activities.length === 0 ? (
+            <div className="p-8 text-center text-muted-foreground">
+              No recent activity
+            </div>
+          ) : (
+            <div className="p-4 space-y-4">
+              {activities.map((activity) => (
+                <div key={activity.id} className="flex items-start gap-3">
+                  <div className="w-2 h-2 rounded-full bg-primary mt-2 shrink-0" />
+                  <div>
+                    <p className="text-sm">{activity.message}</p>
+                    <p className="text-xs text-muted-foreground">{activity.time}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

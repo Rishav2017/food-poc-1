@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Search, MapPin, ChevronDown } from "lucide-react";
+import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CategoryFilter } from "@/components/customer/CategoryFilter";
 import { RestaurantCard, RestaurantCardSkeleton } from "@/components/customer/RestaurantCard";
 import { UserMenu } from "@/components/auth/UserMenu";
+import { LocationSelector } from "@/components/shared/LocationSelector";
 import type { CuisineType } from "@/lib/constants";
 import { useRestaurants } from "@/lib/hooks/useApi";
 import Link from "next/link";
@@ -68,11 +69,7 @@ export default function Home() {
             </div>
 
             {/* Location Selector */}
-            <button className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-full bg-secondary hover:bg-secondary/80 transition-colors">
-              <MapPin className="w-4 h-4 text-primary" />
-              <span className="text-sm font-medium">New York, NY</span>
-              <ChevronDown className="w-4 h-4 text-muted-foreground" />
-            </button>
+            <LocationSelector className="hidden sm:flex" />
 
             {/* Auth Button */}
             <UserMenu />

@@ -11,65 +11,86 @@ import {
   Calendar,
   ArrowUpRight,
   ArrowDownRight,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn, formatPrice } from "@/lib/utils";
+import { useAdminStats, useRestaurants, useOrders } from "@/lib/hooks/useApi";
 
-// Mock analytics data
-const MOCK_REVENUE_DATA = [
-  { date: "Jan 1", revenue: 4250, orders: 142 },
-  { date: "Jan 2", revenue: 3890, orders: 128 },
-  { date: "Jan 3", revenue: 5120, orders: 167 },
-  { date: "Jan 4", revenue: 4780, orders: 155 },
-  { date: "Jan 5", revenue: 6200, orders: 198 },
-  { date: "Jan 6", revenue: 5890, orders: 185 },
-  { date: "Jan 7", revenue: 7100, orders: 223 },
-];
-
-const MOCK_TOP_RESTAURANTS = [
-  { name: "Burger Palace", orders: 342, revenue: 12450.50 },
-  { name: "Sushi Master", orders: 298, revenue: 18920.00 },
-  { name: "Pizza Heaven", orders: 276, revenue: 9850.25 },
-  { name: "Thai Spice", orders: 234, revenue: 8720.00 },
-  { name: "Taco Fiesta", orders: 198, revenue: 6540.75 },
-];
-
-const MOCK_TOP_CUISINES = [
-  { cuisine: "American", orders: 2450, percentage: 28 },
-  { cuisine: "Japanese", orders: 1890, percentage: 22 },
-  { cuisine: "Italian", orders: 1560, percentage: 18 },
-  { cuisine: "Mexican", orders: 1230, percentage: 14 },
-  { cuisine: "Thai", orders: 980, percentage: 11 },
-  { cuisine: "Other", orders: 610, percentage: 7 },
-];
-
-const MOCK_PEAK_HOURS = [
-  { hour: "11 AM", orders: 89 },
-  { hour: "12 PM", orders: 156 },
-  { hour: "1 PM", orders: 134 },
-  { hour: "5 PM", orders: 98 },
-  { hour: "6 PM", orders: 178 },
-  { hour: "7 PM", orders: 201 },
-  { hour: "8 PM", orders: 167 },
-  { hour: "9 PM", orders: 112 },
-];
-
-const MOCK_METRICS = {
-  revenue: { value: 48250.80, change: 12.5 },
-  orders: { value: 1847, change: 8.2 },
-  avgOrderValue: { value: 26.12, change: 3.8 },
-  newUsers: { value: 324, change: 15.3 },
-  repeatRate: { value: 42.5, change: -2.1 },
-  deliveryTime: { value: 28, change: -5.2 },
-};
-
-type TimeRange = "7d" | "30d" | "90d" | "12m";
+type TimeRange = "today" | "week" | "month" | "year";
 
 export default function AnalyticsPage() {
-  const [timeRange, setTimeRange] = useState<TimeRange>("7d");
+  const [timeRange, setTimeRange] = useState<TimeRange>("month");
 
-  const maxRevenue = Math.max(...MOCK_REVENUE_DATA.map((d) => d.revenue));
-  const maxOrders = Math.max(...MOCK_PEAK_HOURS.map((d) => d.orders));
+  // Fetch real data
+  const { stats, loading: statsLoading } = useAdminStats(timeRange);
+  const { restaurants } = useRestaurants();
+  const { orders } = useOrders();
+
+  // Calculate metrics from real data
+  const metrics = {
+    revenue: {
+      value: stats?.todayRevenue || 0,
+      change: stats?.revenueChange || 0,
+    },
+    orders: {
+      value: stats?.todayOrders || 0,
+      change: stats?.ordersChange || 0,
+    },
+    avgOrderValue: {
+      value:
+        stats?.todayOrders && stats?.todayOrders > 0
+          ? (stats.todayRevenue || 0) / stats.todayOrders
+          : 0,
+      change: 0, // Would need historical data to calculate
+    },
+    newUsers: {
+      value: 0, // Would need user signup data
+      change: 0,
+    },
+    repeatRate: {
+      value: 0, // Would need order history per user
+      change: 0,
+    },
+    deliveryTime: {
+      value: 0, // Would need delivery time tracking
+      change: 0,
+    },
+  };
+
+  // Calculate top restaurants by order count (simplified)
+  const topRestaurants = restaurants
+    .slice(0, 5)
+    .map((r) => ({
+      name: r.name,
+      orders: r.review_count || 0,
+      revenue: 0, // Would need order aggregation
+    }));
+
+  // Calculate cuisine distribution
+  const cuisineCounts = restaurants.reduce((acc, r) => {
+    const cuisine = r.cuisine_type || "other";
+    acc[cuisine] = (acc[cuisine] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const totalCuisines = Object.values(cuisineCounts).reduce((a, b) => a + b, 0);
+  const topCuisines = Object.entries(cuisineCounts)
+    .map(([cuisine, count]) => ({
+      cuisine: cuisine.replace("_", " "),
+      orders: count,
+      percentage: totalCuisines > 0 ? Math.round((count / totalCuisines) * 100) : 0,
+    }))
+    .sort((a, b) => b.percentage - a.percentage)
+    .slice(0, 6);
+
+  if (statsLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -84,258 +105,209 @@ export default function AnalyticsPage() {
 
         {/* Time Range Selector */}
         <div className="flex gap-1 p-1 bg-secondary rounded-lg">
-          {(["7d", "30d", "90d", "12m"] as const).map((range) => (
+          {(["today", "week", "month", "year"] as const).map((range) => (
             <button
               key={range}
               onClick={() => setTimeRange(range)}
               className={cn(
-                "px-3 py-1.5 text-sm font-medium rounded-md transition-colors",
+                "px-3 py-1.5 text-sm font-medium rounded-md transition-colors capitalize",
                 timeRange === range
                   ? "bg-background shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {range === "7d"
-                ? "7 Days"
-                : range === "30d"
-                ? "30 Days"
-                : range === "90d"
-                ? "90 Days"
-                : "12 Months"}
+              {range}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Key Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div className="bg-card rounded-xl border border-border p-4">
+      {/* Metrics Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {/* Revenue */}
+        <div className="bg-card rounded-xl border border-border p-6">
           <div className="flex items-center justify-between mb-2">
-            <DollarSign className="w-5 h-5 text-green-600" />
+            <span className="text-sm text-muted-foreground">Revenue</span>
             <div
               className={cn(
-                "flex items-center text-xs font-medium",
-                MOCK_METRICS.revenue.change >= 0
-                  ? "text-green-600"
-                  : "text-red-600"
+                "flex items-center gap-1 text-xs font-medium",
+                metrics.revenue.change >= 0 ? "text-green-600" : "text-red-600"
               )}
             >
-              {MOCK_METRICS.revenue.change >= 0 ? (
+              {metrics.revenue.change >= 0 ? (
                 <ArrowUpRight className="w-3 h-3" />
               ) : (
                 <ArrowDownRight className="w-3 h-3" />
               )}
-              {Math.abs(MOCK_METRICS.revenue.change)}%
+              {Math.abs(metrics.revenue.change)}%
             </div>
           </div>
-          <p className="text-lg font-bold">{formatPrice(MOCK_METRICS.revenue.value)}</p>
-          <p className="text-xs text-muted-foreground">Revenue</p>
+          <p className="text-lg font-bold">{formatPrice(metrics.revenue.value)}</p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
+        {/* Orders */}
+        <div className="bg-card rounded-xl border border-border p-6">
           <div className="flex items-center justify-between mb-2">
-            <ShoppingBag className="w-5 h-5 text-blue-600" />
+            <span className="text-sm text-muted-foreground">Orders</span>
             <div
               className={cn(
-                "flex items-center text-xs font-medium",
-                MOCK_METRICS.orders.change >= 0
-                  ? "text-green-600"
-                  : "text-red-600"
+                "flex items-center gap-1 text-xs font-medium",
+                metrics.orders.change >= 0 ? "text-green-600" : "text-red-600"
               )}
             >
-              {MOCK_METRICS.orders.change >= 0 ? (
+              {metrics.orders.change >= 0 ? (
                 <ArrowUpRight className="w-3 h-3" />
               ) : (
                 <ArrowDownRight className="w-3 h-3" />
               )}
-              {Math.abs(MOCK_METRICS.orders.change)}%
+              {Math.abs(metrics.orders.change)}%
             </div>
           </div>
-          <p className="text-lg font-bold">{MOCK_METRICS.orders.value.toLocaleString()}</p>
-          <p className="text-xs text-muted-foreground">Orders</p>
+          <p className="text-lg font-bold">{metrics.orders.value.toLocaleString()}</p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
+        {/* Avg Order Value */}
+        <div className="bg-card rounded-xl border border-border p-6">
           <div className="flex items-center justify-between mb-2">
-            <TrendingUp className="w-5 h-5 text-purple-600" />
+            <span className="text-sm text-muted-foreground">Avg Order Value</span>
             <div
               className={cn(
-                "flex items-center text-xs font-medium",
-                MOCK_METRICS.avgOrderValue.change >= 0
-                  ? "text-green-600"
-                  : "text-red-600"
+                "flex items-center gap-1 text-xs font-medium",
+                metrics.avgOrderValue.change >= 0 ? "text-green-600" : "text-red-600"
               )}
             >
-              {MOCK_METRICS.avgOrderValue.change >= 0 ? (
+              {metrics.avgOrderValue.change >= 0 ? (
                 <ArrowUpRight className="w-3 h-3" />
               ) : (
                 <ArrowDownRight className="w-3 h-3" />
               )}
-              {Math.abs(MOCK_METRICS.avgOrderValue.change)}%
+              {Math.abs(metrics.avgOrderValue.change)}%
             </div>
           </div>
-          <p className="text-lg font-bold">{formatPrice(MOCK_METRICS.avgOrderValue.value)}</p>
-          <p className="text-xs text-muted-foreground">Avg. Order</p>
+          <p className="text-lg font-bold">{formatPrice(metrics.avgOrderValue.value)}</p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
+        {/* New Users */}
+        <div className="bg-card rounded-xl border border-border p-6">
           <div className="flex items-center justify-between mb-2">
-            <Users className="w-5 h-5 text-orange-600" />
+            <span className="text-sm text-muted-foreground">New Users</span>
             <div
               className={cn(
-                "flex items-center text-xs font-medium",
-                MOCK_METRICS.newUsers.change >= 0
-                  ? "text-green-600"
-                  : "text-red-600"
+                "flex items-center gap-1 text-xs font-medium",
+                metrics.newUsers.change >= 0 ? "text-green-600" : "text-red-600"
               )}
             >
-              {MOCK_METRICS.newUsers.change >= 0 ? (
+              {metrics.newUsers.change >= 0 ? (
                 <ArrowUpRight className="w-3 h-3" />
               ) : (
                 <ArrowDownRight className="w-3 h-3" />
               )}
-              {Math.abs(MOCK_METRICS.newUsers.change)}%
+              {Math.abs(metrics.newUsers.change)}%
             </div>
           </div>
-          <p className="text-lg font-bold">{MOCK_METRICS.newUsers.value}</p>
-          <p className="text-xs text-muted-foreground">New Users</p>
+          <p className="text-lg font-bold">{metrics.newUsers.value}</p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
+        {/* Repeat Rate */}
+        <div className="bg-card rounded-xl border border-border p-6">
           <div className="flex items-center justify-between mb-2">
-            <Store className="w-5 h-5 text-pink-600" />
+            <span className="text-sm text-muted-foreground">Repeat Rate</span>
             <div
               className={cn(
-                "flex items-center text-xs font-medium",
-                MOCK_METRICS.repeatRate.change >= 0
-                  ? "text-green-600"
-                  : "text-red-600"
+                "flex items-center gap-1 text-xs font-medium",
+                metrics.repeatRate.change >= 0 ? "text-green-600" : "text-red-600"
               )}
             >
-              {MOCK_METRICS.repeatRate.change >= 0 ? (
+              {metrics.repeatRate.change >= 0 ? (
                 <ArrowUpRight className="w-3 h-3" />
               ) : (
                 <ArrowDownRight className="w-3 h-3" />
               )}
-              {Math.abs(MOCK_METRICS.repeatRate.change)}%
+              {Math.abs(metrics.repeatRate.change)}%
             </div>
           </div>
-          <p className="text-lg font-bold">{MOCK_METRICS.repeatRate.value}%</p>
-          <p className="text-xs text-muted-foreground">Repeat Rate</p>
+          <p className="text-lg font-bold">{metrics.repeatRate.value}%</p>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-4">
+        {/* Delivery Time */}
+        <div className="bg-card rounded-xl border border-border p-6">
           <div className="flex items-center justify-between mb-2">
-            <Calendar className="w-5 h-5 text-cyan-600" />
+            <span className="text-sm text-muted-foreground">Avg Delivery Time</span>
             <div
               className={cn(
-                "flex items-center text-xs font-medium",
-                MOCK_METRICS.deliveryTime.change <= 0
-                  ? "text-green-600"
-                  : "text-red-600"
+                "flex items-center gap-1 text-xs font-medium",
+                metrics.deliveryTime.change <= 0 ? "text-green-600" : "text-red-600"
               )}
             >
-              {MOCK_METRICS.deliveryTime.change <= 0 ? (
+              {metrics.deliveryTime.change <= 0 ? (
                 <ArrowDownRight className="w-3 h-3" />
               ) : (
                 <ArrowUpRight className="w-3 h-3" />
               )}
-              {Math.abs(MOCK_METRICS.deliveryTime.change)}%
+              {Math.abs(metrics.deliveryTime.change)}%
             </div>
           </div>
-          <p className="text-lg font-bold">{MOCK_METRICS.deliveryTime.value} min</p>
-          <p className="text-xs text-muted-foreground">Avg. Delivery</p>
+          <p className="text-lg font-bold">{metrics.deliveryTime.value} min</p>
         </div>
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Revenue Chart */}
-        <div className="bg-card rounded-xl border border-border p-6">
-          <h3 className="font-semibold mb-4">Revenue Trend</h3>
-          <div className="h-64 flex items-end gap-2">
-            {MOCK_REVENUE_DATA.map((day, index) => (
-              <div key={day.date} className="flex-1 flex flex-col items-center gap-2">
-                <div
-                  className="w-full bg-primary rounded-t transition-all hover:bg-primary/80"
-                  style={{ height: `${(day.revenue / maxRevenue) * 200}px` }}
-                  title={`${day.date}: ${formatPrice(day.revenue)}`}
-                />
-                <span className="text-xs text-muted-foreground">{day.date.split(" ")[1]}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Peak Hours */}
-        <div className="bg-card rounded-xl border border-border p-6">
-          <h3 className="font-semibold mb-4">Peak Hours</h3>
-          <div className="h-64 flex items-end gap-2">
-            {MOCK_PEAK_HOURS.map((hour) => (
-              <div key={hour.hour} className="flex-1 flex flex-col items-center gap-2">
-                <div
-                  className="w-full bg-orange-500 rounded-t transition-all hover:bg-orange-400"
-                  style={{ height: `${(hour.orders / maxOrders) * 200}px` }}
-                  title={`${hour.hour}: ${hour.orders} orders`}
-                />
-                <span className="text-xs text-muted-foreground whitespace-nowrap">
-                  {hour.hour.replace(" ", "")}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Row */}
+      {/* Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top Restaurants */}
-        <div className="bg-card rounded-xl border border-border">
-          <div className="p-4 border-b border-border">
-            <h3 className="font-semibold">Top Restaurants</h3>
-          </div>
-          <div className="divide-y divide-border">
-            {MOCK_TOP_RESTAURANTS.map((restaurant, index) => (
-              <div key={restaurant.name} className="p-4 flex items-center gap-4">
-                <span className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-sm font-medium">
-                  {index + 1}
-                </span>
-                <div className="flex-1">
-                  <p className="font-medium">{restaurant.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {restaurant.orders} orders
-                  </p>
+        <div className="bg-card rounded-xl border border-border p-6">
+          <h3 className="font-semibold mb-4">Top Restaurants</h3>
+          <div className="space-y-4">
+            {topRestaurants.length > 0 ? (
+              topRestaurants.map((restaurant, index) => (
+                <div key={index} className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-xs font-medium">
+                      {index + 1}
+                    </div>
+                    <div>
+                      <p className="font-medium">{restaurant.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {restaurant.orders} orders
+                      </p>
+                    </div>
+                  </div>
+                  <p className="font-semibold">{formatPrice(restaurant.revenue)}</p>
                 </div>
-                <p className="font-semibold text-green-600">
-                  {formatPrice(restaurant.revenue)}
-                </p>
-              </div>
-            ))}
+              ))
+            ) : (
+              <p className="text-muted-foreground text-center py-4">
+                No restaurant data available
+              </p>
+            )}
           </div>
         </div>
 
         {/* Top Cuisines */}
-        <div className="bg-card rounded-xl border border-border">
-          <div className="p-4 border-b border-border">
-            <h3 className="font-semibold">Popular Cuisines</h3>
-          </div>
-          <div className="p-4 space-y-4">
-            {MOCK_TOP_CUISINES.map((cuisine) => (
-              <div key={cuisine.cuisine}>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-medium">{cuisine.cuisine}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {cuisine.orders.toLocaleString()} orders ({cuisine.percentage}%)
-                  </span>
+        <div className="bg-card rounded-xl border border-border p-6">
+          <h3 className="font-semibold mb-4">Top Cuisines</h3>
+          <div className="space-y-4">
+            {topCuisines.length > 0 ? (
+              topCuisines.map((cuisine) => (
+                <div key={cuisine.cuisine}>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-sm font-medium capitalize">{cuisine.cuisine}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {cuisine.percentage}%
+                    </span>
+                  </div>
+                  <div className="w-full bg-secondary rounded-full h-2">
+                    <div
+                      className="bg-primary h-2 rounded-full transition-all"
+                      style={{ width: `${cuisine.percentage}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="w-full h-2 bg-secondary rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary rounded-full transition-all"
-                    style={{ width: `${cuisine.percentage}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              ))
+            ) : (
+              <p className="text-muted-foreground text-center py-4">
+                No cuisine data available
+              </p>
+            )}
           </div>
         </div>
       </div>

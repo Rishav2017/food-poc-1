@@ -14,79 +14,11 @@ import {
   Truck,
   ShoppingBag,
   DollarSign,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn, formatPrice } from "@/lib/utils";
-
-// Mock users data
-const MOCK_USERS = [
-  {
-    id: "user-1",
-    name: "John Doe",
-    email: "john.doe@email.com",
-    phone: "+1 (555) 123-4567",
-    role: "customer",
-    status: "active",
-    totalOrders: 47,
-    totalSpent: 1280.50,
-    createdAt: "Jan 15, 2024",
-  },
-  {
-    id: "user-2",
-    name: "Sarah Miller",
-    email: "sarah.m@email.com",
-    phone: "+1 (555) 234-5678",
-    role: "customer",
-    status: "active",
-    totalOrders: 128,
-    totalSpent: 3450.75,
-    createdAt: "Nov 20, 2023",
-  },
-  {
-    id: "user-3",
-    name: "Mike Johnson",
-    email: "mike.j@email.com",
-    phone: "+1 (555) 345-6789",
-    role: "restaurant_owner",
-    status: "active",
-    totalOrders: 0,
-    totalSpent: 0,
-    createdAt: "Dec 10, 2023",
-  },
-  {
-    id: "user-4",
-    name: "Emily Chen",
-    email: "emily.c@email.com",
-    phone: "+1 (555) 456-7890",
-    role: "driver",
-    status: "active",
-    totalOrders: 0,
-    totalSpent: 0,
-    createdAt: "Feb 5, 2024",
-  },
-  {
-    id: "user-5",
-    name: "David Wilson",
-    email: "david.w@email.com",
-    phone: "+1 (555) 567-8901",
-    role: "customer",
-    status: "banned",
-    totalOrders: 12,
-    totalSpent: 340.25,
-    createdAt: "Mar 1, 2024",
-  },
-  {
-    id: "user-6",
-    name: "Lisa Anderson",
-    email: "lisa.a@email.com",
-    phone: "+1 (555) 678-9012",
-    role: "admin",
-    status: "active",
-    totalOrders: 0,
-    totalSpent: 0,
-    createdAt: "Jan 1, 2024",
-  },
-];
+import { useProfiles, useAdminStats } from "@/lib/hooks/useApi";
 
 type RoleFilter = "all" | "customer" | "restaurant_owner" | "driver" | "admin";
 type StatusFilter = "all" | "active" | "banned";
@@ -104,14 +36,36 @@ export default function UsersPage() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
 
-  const filteredUsers = MOCK_USERS.filter((user) => {
-    const matchesSearch =
-      user.name.toLowerCase().includes(search.toLowerCase()) ||
-      user.email.toLowerCase().includes(search.toLowerCase());
-    const matchesRole = roleFilter === "all" || user.role === roleFilter;
-    const matchesStatus = statusFilter === "all" || user.status === statusFilter;
-    return matchesSearch && matchesRole && matchesStatus;
+  // Fetch users from API
+  const { profiles, loading, error, refetch } = useProfiles({
+    role: roleFilter !== "all" ? roleFilter : undefined,
+    search: search || undefined,
   });
+
+  // Fetch stats for counts
+  const { stats } = useAdminStats();
+
+  // Filter by status
+  const filteredUsers = profiles.filter((user) => {
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" && !user.is_banned) ||
+      (statusFilter === "banned" && user.is_banned);
+    return matchesStatus;
+  });
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div className="text-center py-8 text-destructive">
+          Failed to load users: {error}
+          <Button onClick={refetch} className="mt-4">
+            Try Again
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -130,28 +84,36 @@ export default function UsersPage() {
             <User className="w-4 h-4 text-blue-600" />
             <span className="text-sm text-muted-foreground">Customers</span>
           </div>
-          <p className="text-2xl font-bold">12,450</p>
+          <p className="text-2xl font-bold">
+            {profiles.filter((p) => p.role === "customer").length}
+          </p>
         </div>
         <div className="bg-card rounded-xl border border-border p-4">
           <div className="flex items-center gap-2 mb-2">
             <Store className="w-4 h-4 text-orange-600" />
             <span className="text-sm text-muted-foreground">Restaurant Owners</span>
           </div>
-          <p className="text-2xl font-bold">234</p>
+          <p className="text-2xl font-bold">
+            {profiles.filter((p) => p.role === "restaurant_owner").length}
+          </p>
         </div>
         <div className="bg-card rounded-xl border border-border p-4">
           <div className="flex items-center gap-2 mb-2">
             <Truck className="w-4 h-4 text-green-600" />
             <span className="text-sm text-muted-foreground">Drivers</span>
           </div>
-          <p className="text-2xl font-bold">89</p>
+          <p className="text-2xl font-bold">
+            {profiles.filter((p) => p.role === "driver").length}
+          </p>
         </div>
         <div className="bg-card rounded-xl border border-border p-4">
           <div className="flex items-center gap-2 mb-2">
             <Shield className="w-4 h-4 text-purple-600" />
             <span className="text-sm text-muted-foreground">Admins</span>
           </div>
-          <p className="text-2xl font-bold">5</p>
+          <p className="text-2xl font-bold">
+            {profiles.filter((p) => p.role === "admin").length}
+          </p>
         </div>
       </div>
 
@@ -225,167 +187,173 @@ export default function UsersPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-card rounded-xl border border-border overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border bg-secondary/50">
-                <th className="text-left p-4 font-medium text-sm">User</th>
-                <th className="text-left p-4 font-medium text-sm">Role</th>
-                <th className="text-left p-4 font-medium text-sm">Status</th>
-                <th className="text-left p-4 font-medium text-sm">Orders</th>
-                <th className="text-left p-4 font-medium text-sm">Total Spent</th>
-                <th className="text-left p-4 font-medium text-sm">Joined</th>
-                <th className="text-right p-4 font-medium text-sm">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filteredUsers.map((user) => {
-                const roleStyle = ROLE_STYLES[user.role];
-                const RoleIcon = roleStyle.icon;
-                return (
-                  <tr
-                    key={user.id}
-                    className="hover:bg-secondary/30 transition-colors"
-                  >
-                    <td className="p-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center font-medium">
-                          {user.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")}
-                        </div>
-                        <div>
-                          <p className="font-medium">{user.name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {user.email}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="p-4">
-                      <div
-                        className={cn(
-                          "inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium",
-                          roleStyle.bg,
-                          roleStyle.text
-                        )}
-                      >
-                        <RoleIcon className="w-3 h-3" />
-                        <span>{roleStyle.label}</span>
-                      </div>
-                    </td>
-                    <td className="p-4">
-                      <div
-                        className={cn(
-                          "inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium",
-                          user.status === "active"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-red-100 text-red-700"
-                        )}
-                      >
-                        <span className="capitalize">{user.status}</span>
-                      </div>
-                    </td>
-                    <td className="p-4">
-                      {user.role === "customer" ? (
-                        <div className="flex items-center gap-1">
-                          <ShoppingBag className="w-4 h-4 text-muted-foreground" />
-                          <span className="font-medium">{user.totalOrders}</span>
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="p-4">
-                      {user.role === "customer" ? (
-                        <div className="flex items-center gap-1">
-                          <DollarSign className="w-4 h-4 text-muted-foreground" />
-                          <span className="font-medium">
-                            {formatPrice(user.totalSpent)}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="p-4">
-                      <span className="text-muted-foreground">{user.createdAt}</span>
-                    </td>
-                    <td className="p-4">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button size="sm" variant="ghost">
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                        <div className="relative">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setSelectedUser(
-                                selectedUser === user.id ? null : user.id
-                              )
-                            }
-                          >
-                            <MoreHorizontal className="w-4 h-4" />
-                          </Button>
-
-                          {selectedUser === user.id && (
-                            <>
-                              <div
-                                className="fixed inset-0 z-40"
-                                onClick={() => setSelectedUser(null)}
-                              />
-                              <div className="absolute right-0 top-full mt-1 w-48 bg-card rounded-lg border border-border shadow-lg z-50">
-                                <div className="p-1">
-                                  <button className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-secondary rounded-md">
-                                    <Eye className="w-4 h-4" />
-                                    View Profile
-                                  </button>
-                                  {user.status === "active" ? (
-                                    <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-secondary rounded-md">
-                                      <Ban className="w-4 h-4" />
-                                      Ban User
-                                    </button>
-                                  ) : (
-                                    <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-green-600 hover:bg-secondary rounded-md">
-                                      <Shield className="w-4 h-4" />
-                                      Unban User
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </div>
+      {loading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      ) : (
+        <div className="bg-card rounded-xl border border-border overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-border bg-secondary/50">
+                  <th className="text-left p-4 font-medium text-sm">User</th>
+                  <th className="text-left p-4 font-medium text-sm">Role</th>
+                  <th className="text-left p-4 font-medium text-sm">Status</th>
+                  <th className="text-left p-4 font-medium text-sm">Phone</th>
+                  <th className="text-left p-4 font-medium text-sm">Joined</th>
+                  <th className="text-right p-4 font-medium text-sm">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filteredUsers.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                      No users found
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                ) : (
+                  filteredUsers.map((user) => {
+                    const roleStyle = ROLE_STYLES[user.role] || ROLE_STYLES.customer;
+                    const RoleIcon = roleStyle.icon;
+                    return (
+                      <tr
+                        key={user.id}
+                        className="hover:bg-secondary/30 transition-colors"
+                      >
+                        <td className="p-4">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center font-medium">
+                              {user.name
+                                ? user.name
+                                    .split(" ")
+                                    .map((n) => n[0])
+                                    .join("")
+                                    .toUpperCase()
+                                    .slice(0, 2)
+                                : user.email?.[0]?.toUpperCase() || "U"}
+                            </div>
+                            <div>
+                              <p className="font-medium">{user.name || "No name"}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {user.email || user.phone || "—"}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-4">
+                          <div
+                            className={cn(
+                              "inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium",
+                              roleStyle.bg,
+                              roleStyle.text
+                            )}
+                          >
+                            <RoleIcon className="w-3 h-3" />
+                            <span>{roleStyle.label}</span>
+                          </div>
+                        </td>
+                        <td className="p-4">
+                          <div
+                            className={cn(
+                              "inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium",
+                              user.is_banned
+                                ? "bg-red-100 text-red-700"
+                                : "bg-green-100 text-green-700"
+                            )}
+                          >
+                            <span className="capitalize">
+                              {user.is_banned ? "banned" : "active"}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="p-4">
+                          <span className="text-muted-foreground">
+                            {user.phone || "—"}
+                          </span>
+                        </td>
+                        <td className="p-4">
+                          <span className="text-muted-foreground text-sm">
+                            {user.created_at
+                              ? new Date(user.created_at).toLocaleDateString()
+                              : "—"}
+                          </span>
+                        </td>
+                        <td className="p-4">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button size="sm" variant="ghost">
+                              <Eye className="w-4 h-4" />
+                            </Button>
+                            <div className="relative">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() =>
+                                  setSelectedUser(
+                                    selectedUser === user.id ? null : user.id
+                                  )
+                                }
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </Button>
 
-        {/* Pagination */}
-        <div className="p-4 border-t border-border flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            Showing {filteredUsers.length} of {MOCK_USERS.length} users
-          </p>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" disabled>
-              <ChevronLeft className="w-4 h-4" />
-            </Button>
-            <Button size="sm" variant="outline">
-              1
-            </Button>
-            <Button size="sm" variant="outline" disabled>
-              <ChevronRight className="w-4 h-4" />
-            </Button>
+                              {selectedUser === user.id && (
+                                <>
+                                  <div
+                                    className="fixed inset-0 z-40"
+                                    onClick={() => setSelectedUser(null)}
+                                  />
+                                  <div className="absolute right-0 top-full mt-1 w-48 bg-card rounded-lg border border-border shadow-lg z-50">
+                                    <div className="p-1">
+                                      <button className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-secondary rounded-md">
+                                        <Eye className="w-4 h-4" />
+                                        View Profile
+                                      </button>
+                                      {!user.is_banned ? (
+                                        <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-secondary rounded-md">
+                                          <Ban className="w-4 h-4" />
+                                          Ban User
+                                        </button>
+                                      ) : (
+                                        <button className="w-full flex items-center gap-2 px-3 py-2 text-sm text-green-600 hover:bg-secondary rounded-md">
+                                          <Shield className="w-4 h-4" />
+                                          Unban User
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination */}
+          <div className="p-4 border-t border-border flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">
+              Showing {filteredUsers.length} of {profiles.length} users
+            </p>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" disabled>
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <Button size="sm" variant="outline">
+                1
+              </Button>
+              <Button size="sm" variant="outline" disabled>
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -7,7 +7,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const { id } = await params;
 
     const { data, error } = await supabase
@@ -40,15 +40,16 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const { id } = await params;
     const body = await request.json();
 
-    const { name, phone, role, is_banned, avatar_url } = body;
+    const { name, email, phone, role, is_banned, avatar_url } = body;
 
     const updateData: Record<string, unknown> = {};
 
     if (name !== undefined) updateData.name = name;
+    if (email !== undefined) updateData.email = email;
     if (phone !== undefined) updateData.phone = phone;
     if (role !== undefined) updateData.role = role;
     if (is_banned !== undefined) updateData.is_banned = is_banned;

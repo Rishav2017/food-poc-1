@@ -12,6 +12,7 @@ import {
   Info,
   ShoppingBag,
   ChevronRight,
+  Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MenuItemCard } from "@/components/customer/MenuItemCard";
@@ -31,11 +32,11 @@ import {
 import type { Restaurant, MenuCategory, MenuItem } from "@/lib/database.types";
 import { CUISINE_CONFIG, PREP_TIME_ESTIMATES, type CuisineType } from "@/lib/constants";
 
-// Mock restaurant data
+// Fallback mock restaurant data - only used if API fails
 const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCategory[] }> = {
   "burger-palace": {
-    id: "1",
-    owner_id: "owner1",
+    id: "550e8400-e29b-41d4-a716-446655440001",
+    owner_id: "550e8400-e29b-41d4-a716-446655440010",
     name: "Burger Palace",
     slug: "burger-palace",
     description: "Gourmet burgers made with 100% Angus beef and fresh ingredients. Our signature patties are hand-formed daily and grilled to perfection.",
@@ -57,16 +58,16 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
     created_at: new Date().toISOString(),
     menu_categories: [
       {
-        id: "cat1",
-        restaurant_id: "1",
+        id: "550e8400-e29b-41d4-a716-446655440101",
+        restaurant_id: "550e8400-e29b-41d4-a716-446655440001",
         name: "Popular Items",
         description: "Our most loved dishes",
         sort_order: 0,
         created_at: new Date().toISOString(),
         menu_items: [
           {
-            id: "item1",
-            category_id: "cat1",
+            id: "550e8400-e29b-41d4-a716-446655440201",
+            category_id: "550e8400-e29b-41d4-a716-446655440101",
             name: "Classic Smash Burger",
             description: "Double smashed patties, American cheese, pickles, onions, and our secret sauce",
             price: 12.99,
@@ -107,8 +108,8 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
             created_at: new Date().toISOString(),
           },
           {
-            id: "item2",
-            category_id: "cat1",
+            id: "550e8400-e29b-41d4-a716-446655440202",
+            category_id: "550e8400-e29b-41d4-a716-446655440101",
             name: "Truffle Mushroom Burger",
             description: "Angus beef patty topped with sautéed mushrooms, truffle aioli, and Swiss cheese",
             price: 16.99,
@@ -125,16 +126,16 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
         ],
       },
       {
-        id: "cat2",
-        restaurant_id: "1",
+        id: "550e8400-e29b-41d4-a716-446655440102",
+        restaurant_id: "550e8400-e29b-41d4-a716-446655440001",
         name: "Signature Burgers",
         description: null,
         sort_order: 1,
         created_at: new Date().toISOString(),
         menu_items: [
           {
-            id: "item3",
-            category_id: "cat2",
+            id: "550e8400-e29b-41d4-a716-446655440203",
+            category_id: "550e8400-e29b-41d4-a716-446655440102",
             name: "BBQ Bacon Burger",
             description: "Smoky BBQ sauce, crispy bacon, cheddar cheese, and onion rings",
             price: 14.99,
@@ -149,8 +150,8 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
             created_at: new Date().toISOString(),
           },
           {
-            id: "item4",
-            category_id: "cat2",
+            id: "550e8400-e29b-41d4-a716-446655440204",
+            category_id: "550e8400-e29b-41d4-a716-446655440102",
             name: "Spicy Jalapeño Burger",
             description: "Pepper jack cheese, fresh jalapeños, chipotle mayo, and crispy onions",
             price: 14.49,
@@ -165,8 +166,8 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
             created_at: new Date().toISOString(),
           },
           {
-            id: "item5",
-            category_id: "cat2",
+            id: "550e8400-e29b-41d4-a716-446655440205",
+            category_id: "550e8400-e29b-41d4-a716-446655440102",
             name: "Veggie Delight",
             description: "House-made black bean patty, avocado, sprouts, and herb aioli",
             price: 13.49,
@@ -183,16 +184,16 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
         ],
       },
       {
-        id: "cat3",
-        restaurant_id: "1",
+        id: "550e8400-e29b-41d4-a716-446655440103",
+        restaurant_id: "550e8400-e29b-41d4-a716-446655440001",
         name: "Sides",
         description: null,
         sort_order: 2,
         created_at: new Date().toISOString(),
         menu_items: [
           {
-            id: "item6",
-            category_id: "cat3",
+            id: "550e8400-e29b-41d4-a716-446655440206",
+            category_id: "550e8400-e29b-41d4-a716-446655440103",
             name: "Truffle Parmesan Fries",
             description: "Crispy fries tossed with truffle oil and parmesan",
             price: 6.99,
@@ -207,8 +208,8 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
             created_at: new Date().toISOString(),
           },
           {
-            id: "item7",
-            category_id: "cat3",
+            id: "550e8400-e29b-41d4-a716-446655440207",
+            category_id: "550e8400-e29b-41d4-a716-446655440103",
             name: "Onion Rings",
             description: "Beer-battered onion rings with ranch dipping sauce",
             price: 5.99,
@@ -223,8 +224,8 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
             created_at: new Date().toISOString(),
           },
           {
-            id: "item8",
-            category_id: "cat3",
+            id: "550e8400-e29b-41d4-a716-446655440208",
+            category_id: "550e8400-e29b-41d4-a716-446655440103",
             name: "Sweet Potato Fries",
             description: "Crispy sweet potato fries with honey mustard",
             price: 5.49,
@@ -241,16 +242,16 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
         ],
       },
       {
-        id: "cat4",
-        restaurant_id: "1",
+        id: "550e8400-e29b-41d4-a716-446655440104",
+        restaurant_id: "550e8400-e29b-41d4-a716-446655440001",
         name: "Drinks",
         description: null,
         sort_order: 3,
         created_at: new Date().toISOString(),
         menu_items: [
           {
-            id: "item9",
-            category_id: "cat4",
+            id: "550e8400-e29b-41d4-a716-446655440209",
+            category_id: "550e8400-e29b-41d4-a716-446655440104",
             name: "Craft Lemonade",
             description: "Fresh-squeezed lemonade with a hint of mint",
             price: 3.99,
@@ -265,8 +266,8 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
             created_at: new Date().toISOString(),
           },
           {
-            id: "item10",
-            category_id: "cat4",
+            id: "550e8400-e29b-41d4-a716-446655440210",
+            category_id: "550e8400-e29b-41d4-a716-446655440104",
             name: "Chocolate Milkshake",
             description: "Rich and creamy chocolate milkshake topped with whipped cream",
             price: 5.99,
@@ -285,8 +286,8 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
     ],
   },
   "pizza-heaven": {
-    id: "2",
-    owner_id: "owner2",
+    id: "550e8400-e29b-41d4-a716-446655440002",
+    owner_id: "550e8400-e29b-41d4-a716-446655440020",
     name: "Pizza Heaven",
     slug: "pizza-heaven",
     description: "Authentic Italian pizzas baked in a wood-fired oven. Our dough is made fresh daily with imported Italian flour.",
@@ -308,16 +309,16 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
     created_at: new Date().toISOString(),
     menu_categories: [
       {
-        id: "pcat1",
-        restaurant_id: "2",
+        id: "550e8400-e29b-41d4-a716-446655440111",
+        restaurant_id: "550e8400-e29b-41d4-a716-446655440002",
         name: "Classic Pizzas",
         description: "Traditional favorites",
         sort_order: 0,
         created_at: new Date().toISOString(),
         menu_items: [
           {
-            id: "pitem1",
-            category_id: "pcat1",
+            id: "550e8400-e29b-41d4-a716-446655440211",
+            category_id: "550e8400-e29b-41d4-a716-446655440111",
             name: "Margherita",
             description: "San Marzano tomatoes, fresh mozzarella, basil, and olive oil",
             price: 14.99,
@@ -344,8 +345,8 @@ const MOCK_RESTAURANTS: Record<string, Restaurant & { menu_categories: MenuCateg
             created_at: new Date().toISOString(),
           },
           {
-            id: "pitem2",
-            category_id: "pcat1",
+            id: "550e8400-e29b-41d4-a716-446655440212",
+            category_id: "550e8400-e29b-41d4-a716-446655440111",
             name: "Pepperoni",
             description: "Tomato sauce, mozzarella, and premium pepperoni",
             price: 16.99,
@@ -381,24 +382,78 @@ export default function RestaurantPage() {
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Get restaurant data
-  const restaurant = MOCK_RESTAURANTS[slug];
+  // State for fetching restaurant data
+  const [restaurant, setRestaurantData] = useState<(Restaurant & { menu_categories: MenuCategory[] }) | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Set active category on mount
+  // Fetch restaurant data from API
+  useEffect(() => {
+    async function fetchRestaurant() {
+      setLoading(true);
+      setError(null);
+
+      try {
+        const response = await fetch(`/api/restaurants/${slug}`);
+        const data = await response.json();
+
+        if (response.ok && data.restaurant) {
+          setRestaurantData(data.restaurant);
+        } else {
+          // Fallback to mock data if API fails
+          const mockRestaurant = MOCK_RESTAURANTS[slug];
+          if (mockRestaurant) {
+            console.warn("Using mock data - restaurant not found in database");
+            setRestaurantData(mockRestaurant);
+          } else {
+            setError("Restaurant not found");
+          }
+        }
+      } catch (err) {
+        console.error("Failed to fetch restaurant:", err);
+        // Fallback to mock data on error
+        const mockRestaurant = MOCK_RESTAURANTS[slug];
+        if (mockRestaurant) {
+          setRestaurantData(mockRestaurant);
+        } else {
+          setError("Failed to load restaurant");
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchRestaurant();
+  }, [slug]);
+
+  // Set active category when restaurant loads
   useEffect(() => {
     if (restaurant?.menu_categories?.length > 0) {
       setActiveCategory(restaurant.menu_categories[0].id);
     }
   }, [restaurant]);
 
-  if (!restaurant) {
+  // Loading state
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="w-12 h-12 animate-spin text-primary mx-auto mb-4" />
+          <p className="text-muted-foreground">Loading restaurant...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Error or not found state
+  if (error || !restaurant) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <span className="text-6xl mb-4 block">🍽️</span>
           <h1 className="text-2xl font-bold mb-2">Restaurant not found</h1>
           <p className="text-muted-foreground mb-4">
-            The restaurant you're looking for doesn't exist.
+            {error || "The restaurant you're looking for doesn't exist."}
           </p>
           <Link href="/">
             <Button>Back to Home</Button>

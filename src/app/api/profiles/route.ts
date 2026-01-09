@@ -4,7 +4,7 @@ import { createServerClient } from "@/lib/supabase/server";
 // GET /api/profiles - Get profiles with optional filters
 export async function GET(request: NextRequest) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const { searchParams } = new URL(request.url);
 
     const role = searchParams.get("role");

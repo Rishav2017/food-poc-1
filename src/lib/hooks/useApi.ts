@@ -11,6 +11,7 @@ import {
   promoCodesApi,
   addressesApi,
   adminApi,
+  disputesApi,
   Restaurant,
   RestaurantWithMenu,
   Order,
@@ -22,6 +23,8 @@ import {
   PromoCode,
   Address,
   DashboardStats,
+  ActivityLog,
+  Dispute,
 } from "@/lib/api";
 
 // Generic hook for API calls
@@ -36,13 +39,20 @@ function useApiCall<T>(
   const fetch = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const result = await fetcher();
-    if (result.error) {
-      setError(result.error);
-    } else if (result.data) {
-      setData(result.data);
+    try {
+      const result = await fetcher();
+      if (result.error) {
+        setError(result.error);
+        setData(null);
+      } else if (result.data !== undefined) {
+        setData(result.data);
+      }
+    } catch (err: any) {
+      setError(err.message || "An error occurred");
+      setData(null);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, dependencies);
 
   useEffect(() => {
@@ -258,13 +268,40 @@ export function useAddresses(userId: string) {
 }
 
 // Admin hooks
-export function useAdminStats() {
+export function useAdminStats(timeRange?: string) {
   const result = useApiCall(
-    () => adminApi.getStats(),
-    []
+    () => adminApi.getStats(timeRange),
+    [timeRange]
   );
   return {
     stats: (result.data as { stats: DashboardStats })?.stats || null,
+    loading: result.loading,
+    error: result.error,
+    refetch: result.refetch,
+  };
+}
+
+export function useActivity(limit?: number) {
+  const result = useApiCall(
+    () => adminApi.getActivity(limit),
+    [limit]
+  );
+  return {
+    activities: (result.data as { activities: ActivityLog[] })?.activities || [],
+    loading: result.loading,
+    error: result.error,
+    refetch: result.refetch,
+  };
+}
+
+// Disputes hooks
+export function useDisputes(params?: { status?: string; limit?: number }) {
+  const result = useApiCall(
+    () => disputesApi.getAll(params),
+    [params?.status, params?.limit]
+  );
+  return {
+    disputes: (result.data as { disputes: Dispute[] })?.disputes || [],
     loading: result.loading,
     error: result.error,
     refetch: result.refetch,

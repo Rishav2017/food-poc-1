@@ -7,7 +7,7 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const { slug } = await params;
 
     // Get restaurant

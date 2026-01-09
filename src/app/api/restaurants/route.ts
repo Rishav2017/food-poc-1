@@ -4,31 +4,26 @@ import { createServerClient } from "@/lib/supabase/server";
 // GET /api/restaurants - Get all restaurants or filter by query
 export async function GET(request: NextRequest) {
   try {
-    let supabase;
-    try {
-      supabase = createServerClient();
-    } catch (error: any) {
-      console.error("Failed to create Supabase client:", error.message);
-      return NextResponse.json(
-        { 
-          error: "Server configuration error", 
-          details: process.env.NODE_ENV === "development" ? error.message : undefined 
-        },
-        { status: 500 }
-      );
-    }
+    const supabase = await createServerClient();
     const { searchParams } = new URL(request.url);
 
     const featured = searchParams.get("featured");
     const cuisine = searchParams.get("cuisine");
     const search = searchParams.get("search");
+    const status = searchParams.get("status");
     const limit = searchParams.get("limit");
 
-    let query = supabase
-      .from("restaurants")
-      .select("*")
-      .eq("is_active", true)
-      .eq("status", "active");
+    let query = supabase.from("restaurants").select("*");
+
+    // Only filter by is_active if status is not specified
+    if (!status) {
+      query = query.eq("is_active", true);
+    }
+
+    // Filter by status if provided
+    if (status && status !== "all") {
+      query = query.eq("status", status);
+    }
 
     if (featured === "true") {
       query = query.eq("is_featured", true);

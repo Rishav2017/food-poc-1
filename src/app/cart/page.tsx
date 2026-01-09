@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,12 +17,27 @@ import {
 } from "@/lib/store/cartSlice";
 import { DELIVERY_FEE_CONFIG } from "@/lib/constants";
 
+// Helper to validate UUID format
+function isValidUUID(id: string | null): boolean {
+  if (!id) return false;
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return uuidRegex.test(id);
+}
+
 export default function CartPage() {
   const dispatch = useAppDispatch();
   const cartItems = useAppSelector(selectCartItems);
   const cartRestaurant = useAppSelector(selectCartRestaurant);
   const subtotal = useAppSelector(selectCartSubtotal);
   const itemCount = useAppSelector(selectCartItemCount);
+
+  // Auto-clear cart if it contains invalid (non-UUID) IDs
+  useEffect(() => {
+    if (cartRestaurant.id && !isValidUUID(cartRestaurant.id)) {
+      console.warn("Clearing cart: invalid restaurant ID detected");
+      dispatch(clearCart());
+    }
+  }, [cartRestaurant.id, dispatch]);
 
   // Calculate fees
   const deliveryFee = DELIVERY_FEE_CONFIG.BASE_FEE + (3 * DELIVERY_FEE_CONFIG.PER_KM_RATE); // Assuming 3km distance

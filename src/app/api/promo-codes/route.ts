@@ -4,7 +4,7 @@ import { createServerClient } from "@/lib/supabase/server";
 // GET /api/promo-codes - Get promo codes
 export async function GET(request: NextRequest) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const { searchParams } = new URL(request.url);
 
     const isActive = searchParams.get("is_active");
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 // POST /api/promo-codes - Create a new promo code
 export async function POST(request: NextRequest) {
   try {
-    const supabase = createServerClient();
+    const supabase = await createServerClient();
     const body = await request.json();
 
     const {

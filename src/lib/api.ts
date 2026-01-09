@@ -23,13 +23,14 @@ async function fetchApi<T>(
     const data = await response.json();
 
     if (!response.ok) {
-      return { error: data.error || "An error occurred" };
+      console.error("API Error:", data);
+      return { error: data.error || `HTTP ${response.status}: An error occurred` };
     }
 
     return { data };
-  } catch (error) {
+  } catch (error: any) {
     console.error("API Error:", error);
-    return { error: "Network error" };
+    return { error: error.message || "Network error" };
   }
 }
 
@@ -316,7 +317,24 @@ export const addressesApi = {
 
 // Admin API
 export const adminApi = {
-  getStats: () => fetchApi<{ stats: DashboardStats }>("/admin/stats"),
+  getStats: (timeRange?: string) => {
+    const params = timeRange ? `?timeRange=${timeRange}` : "";
+    return fetchApi<{ stats: DashboardStats }>(`/admin/stats${params}`);
+  },
+  getActivity: (limit?: number) => {
+    const params = limit ? `?limit=${limit}` : "";
+    return fetchApi<{ activities: ActivityLog[] }>(`/admin/activity${params}`);
+  },
+};
+
+// Disputes API
+export const disputesApi = {
+  getAll: (params?: { status?: string; limit?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.status) searchParams.set("status", params.status);
+    if (params?.limit) searchParams.set("limit", params.limit.toString());
+    return fetchApi<{ disputes: Dispute[] }>(`/disputes?${searchParams.toString()}`);
+  },
 };
 
 // Types
@@ -478,9 +496,37 @@ export interface DashboardStats {
   totalDrivers: number;
   pendingRestaurants: number;
   pendingDrivers: number;
+  openDisputes: number;
   totalRevenue: number;
   todayRevenue: number;
   todayOrders: number;
+  revenueChange: number;
+  ordersChange: number;
+}
+
+export interface ActivityLog {
+  id: string;
+  type: string;
+  message: string;
+  time: string;
+  createdAt: string;
+}
+
+export interface Dispute {
+  id: string;
+  order_id: string;
+  customer_id: string;
+  reason: string;
+  status: "open" | "investigating" | "resolved" | "rejected";
+  resolution: string | null;
+  refund_amount: number | null;
+  created_at: string;
+  resolved_at: string | null;
+  order?: {
+    id: string;
+    total: number;
+    customer?: { name: string; email: string; phone: string };
+  };
 }
 
 // Payload types
