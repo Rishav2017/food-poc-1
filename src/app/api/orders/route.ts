@@ -116,6 +116,7 @@ export async function POST(request: NextRequest) {
         delivery_address,
         special_instructions,
         status: "pending",
+        payment_status: "pending", // Payment pending until verified
         placed_at: new Date().toISOString(),
       })
       .select()

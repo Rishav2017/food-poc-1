@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,6 +11,7 @@ import {
   Check,
   ChevronRight,
   Plus,
+  Smartphone,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,13 @@ import {
 } from "@/lib/store/userSlice";
 import { DELIVERY_FEE_CONFIG } from "@/lib/constants";
 import { AddressModal } from "@/components/shared/AddressModal";
+
+// Declare Razorpay types
+declare global {
+  interface Window {
+    Razorpay: any;
+  }
+}
 
 const TIP_OPTIONS = [
   { label: "No tip", value: 0 },
@@ -68,12 +76,38 @@ export default function CheckoutPage() {
     }
   }, [cartRestaurant.id, dispatch, router]);
 
+  // Load Razorpay script
+  useEffect(() => {
+    if (razorpayLoaded.current) return;
+
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => {
+      razorpayLoaded.current = true;
+    };
+    script.onerror = () => {
+      console.error("Failed to load Razorpay script");
+    };
+    document.body.appendChild(script);
+
+    return () => {
+      // Cleanup if component unmounts
+      if (document.body.contains(script)) {
+        document.body.removeChild(script);
+      }
+    };
+  }, []);
+
   const [selectedTip, setSelectedTip] = useState(2);
   const [customTip, setCustomTip] = useState("");
   const [isCustomTip, setIsCustomTip] = useState(false);
   const [promoCode, setPromoCode] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [showAddressModal, setShowAddressModal] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<"upi" | null>(null);
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const razorpayLoaded = useRef(false);
 
   // Delivery address (from store or default)
   const deliveryAddress = currentAddress || {
@@ -116,6 +150,11 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (!paymentMethod) {
+      alert("Please select a payment method");
+      return;
+    }
+
     setIsProcessing(true);
 
     try {
@@ -144,7 +183,7 @@ export default function CheckoutPage() {
       const tax = subtotal * taxRate;
       const total = subtotal + deliveryFee + tip + tax;
 
-      // Create order
+      // Create order first (with pending payment status)
       const orderResponse = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -175,9 +214,124 @@ export default function CheckoutPage() {
         throw new Error(orderData.error || "Failed to create order");
       }
 
-      // Clear cart and redirect to confirmation
-      dispatch(clearCart());
-      router.push(`/order-confirmation?orderId=${orderData.order.id}`);
+      const orderId = orderData.order.id;
+
+      // Create Razorpay order
+      // Note: Razorpay expects amounts in INR
+      // If your cart uses USD, convert: 1 USD ≈ 83 INR (adjust as needed)
+      // For now, assuming amounts are already in INR or need conversion
+      
+      // If amounts are in USD, convert to INR (1 USD = 83 INR approximately)
+      // Uncomment and adjust the conversion rate if needed:
+      // const USD_TO_INR_RATE = 83;
+      // const totalInINR = total * USD_TO_INR_RATE;
+      
+      // For now, use total as-is (assuming it's already in INR)
+      const totalInINR = total;
+      
+      console.log("💳 Initiating Razorpay payment:", {
+        originalTotal: total,
+        totalInINR,
+        orderId,
+        currency: "INR",
+        amountInPaise: totalInINR * 100,
+      });
+
+      const razorpayOrderResponse = await fetch("/api/payments/razorpay/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: totalInINR, // Amount in INR (will be converted to paise in API)
+          currency: "INR",
+          orderId: orderId,
+        }),
+      });
+
+      const razorpayOrderData = await razorpayOrderResponse.json();
+
+      if (!razorpayOrderResponse.ok) {
+        console.error("❌ Razorpay order creation failed:", razorpayOrderData);
+        const errorMsg = razorpayOrderData.error || "Failed to initialize payment";
+        const details = razorpayOrderData.details ? `\n\nDetails: ${JSON.stringify(razorpayOrderData.details, null, 2)}` : "";
+        throw new Error(`${errorMsg}${details}`);
+      }
+
+      // Wait for Razorpay script to load
+      if (!razorpayLoaded.current) {
+        await new Promise((resolve) => {
+          const checkRazorpay = setInterval(() => {
+            if (window.Razorpay) {
+              clearInterval(checkRazorpay);
+              resolve(true);
+            }
+          }, 100);
+        });
+      }
+
+      // Open Razorpay checkout
+      const options = {
+        key: razorpayOrderData.key,
+        amount: razorpayOrderData.amount,
+        currency: razorpayOrderData.currency,
+        name: "FoodDash",
+        description: `Order #${orderId}`,
+        order_id: razorpayOrderData.id,
+        handler: async function (response: any) {
+          try {
+            // Verify payment
+            const verifyResponse = await fetch("/api/payments/razorpay/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                order_id: orderId,
+              }),
+            });
+
+            const verifyData = await verifyResponse.json();
+
+            if (!verifyResponse.ok) {
+              throw new Error(verifyData.error || "Payment verification failed");
+            }
+
+            // Payment successful - redirect immediately with hard redirect
+            // This ensures redirect happens before any state updates trigger cart redirect
+            dispatch(clearCart());
+            window.location.href = `/order-successful?orderId=${orderId}`;
+          } catch (error: any) {
+            console.error("Payment verification error:", error);
+            alert(error.message || "Payment verification failed. Please contact support.");
+            setIsProcessing(false);
+          }
+        },
+        prefill: {
+          name: userData.user.name || userData.user.email || "",
+          email: userData.user.email || "",
+          contact: userData.user.phone || "",
+        },
+        theme: {
+          color: "#000000",
+        },
+        method: {
+          upi: true,
+        },
+        modal: {
+          ondismiss: function() {
+            setIsProcessing(false);
+          },
+        },
+      };
+
+      const razorpay = new window.Razorpay(options);
+      razorpay.on("payment.failed", function (response: any) {
+        console.error("Payment failed:", response);
+        alert(`Payment failed: ${response.error.description || "Unknown error"}`);
+        setIsProcessing(false);
+      });
+      
+      razorpay.open();
     } catch (error: any) {
       console.error("Order creation error:", error);
       alert(error.message || "Failed to place order. Please try again.");
@@ -185,9 +339,22 @@ export default function CheckoutPage() {
     }
   };
 
-  if (itemCount === 0) {
+  // Don't redirect to cart if payment was successful (we're about to redirect to success page)
+  if (itemCount === 0 && !paymentSuccess && !isProcessing) {
     router.push("/cart");
     return null;
+  }
+  
+  // If payment was successful, show loading state until redirect happens
+  if (paymentSuccess) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-lg font-medium">Payment successful! Redirecting...</p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -355,20 +522,30 @@ export default function CheckoutPage() {
             <CreditCard className="w-5 h-5 text-primary" />
             Payment Method
           </h2>
-          <button className="w-full p-4 rounded-xl border border-border bg-card hover:border-primary transition-colors text-left">
+          <button
+            onClick={() => setPaymentMethod("upi")}
+            className={cn(
+              "w-full p-4 rounded-xl border transition-colors text-left",
+              paymentMethod === "upi"
+                ? "border-primary bg-primary/5"
+                : "border-border bg-card hover:border-primary"
+            )}
+          >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-600 to-blue-800 flex items-center justify-center">
-                  <CreditCard className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-indigo-600 to-purple-600 flex items-center justify-center">
+                  <Smartphone className="w-5 h-5 text-white" />
                 </div>
                 <div>
-                  <p className="font-medium">Add Payment Method</p>
+                  <p className="font-medium">UPI Payment</p>
                   <p className="text-sm text-muted-foreground">
-                    Credit or debit card
+                    Pay via UPI apps (GPay, PhonePe, Paytm, etc.)
                   </p>
                 </div>
               </div>
-              <Plus className="w-5 h-5 text-muted-foreground" />
+              {paymentMethod === "upi" && (
+                <Check className="w-5 h-5 text-primary" />
+              )}
             </div>
           </button>
         </section>
@@ -412,15 +589,17 @@ export default function CheckoutPage() {
             className="w-full h-14 text-base"
             size="lg"
             onClick={handlePlaceOrder}
-            disabled={isProcessing}
+            disabled={isProcessing || !paymentMethod}
           >
             {isProcessing ? (
               <span className="flex items-center gap-2">
                 <span className="w-5 h-5 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                Processing...
+                Processing Payment...
               </span>
+            ) : !paymentMethod ? (
+              "Select Payment Method"
             ) : (
-              `Place Order • ${formatPrice(total)}`
+              `Pay with UPI • ${formatPrice(total)}`
             )}
           </Button>
           <p className="text-xs text-center text-muted-foreground">
